@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { flooringZones, flooringZonePreview, parseFlooringPlan } from "../../../public/os-app/src/flooring-inputs.js";
 import { calculateFlooring } from "../../../app/api/os/_lib/calculation/flooring.js";
 import { createEstimateCalculation } from "../../../app/api/os/_lib/calculation/calculator/estimate-core.js";
-import { publicFlooringSummary } from "../../../app/api/os/_lib/flooring-store.js";
+import { publicFlooringSummary, resolveFlooring } from "../../../app/api/os/_lib/flooring-store.js";
+import { supabaseFetch } from "../../../app/api/os/_lib/server";
+
+vi.mock("../../../app/api/os/_lib/server", () => ({ supabaseFetch: vi.fn() }));
 
 const inputs = {
   sectionFlooringEnabled: true, flooringMaterialType: "wood", flooringArea: "34",
@@ -49,6 +52,22 @@ describe("flooring V1 pricing", () => {
     expect(rows.map(row => row.summary.quantity)).toEqual(["4박스","1박스"]);
     expect(rows[0].summary.zones).toEqual(["공용부","별도 방 1"]);
     expect(rows.map(row => row.customerRevenue)).toEqual([548000,137000]);
+  });
+
+  it("uses the revised unit and default for a new quote but preserves the saved quote", async () => {
+    const sku = "kg-nouveau215";
+    const common = { sku, loss: null };
+    const quote = { ...inputs, flooringPlan: JSON.stringify({ common, rooms: [] }) };
+    const saved = makeProduct(sku, "PYEONG", 3.12, 3.24, 15, 150000);
+    const revised = makeProduct(sku, "BOX", 3.12, null, 0, 150000);
+    vi.mocked(supabaseFetch).mockResolvedValueOnce([revised]);
+    const fresh = await resolveFlooring(quote);
+    expect(fresh.rows[0]).toMatchObject({ cost: 5550000, customerRevenue: 7215000 });
+    expect(fresh.summary[0]).toMatchObject({ unit: "BOX", quantity: "37박스", loss: 0, defaultLoss: 0 });
+    const reopened = await resolveFlooring(quote, [saved]);
+    expect(reopened.summary[0]).toMatchObject({ unit: "PYEONG", quantity: "40평", loss: 15, defaultLoss: 15 });
+    expect(reopened.rows[0].cost).toBe(6000000);
+    expect(supabaseFetch).toHaveBeenCalledTimes(1);
   });
 
   it("uses the supplier pyeong basis without a pack area, but still requires one for box billing", () => {

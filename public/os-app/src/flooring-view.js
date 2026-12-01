@@ -73,7 +73,7 @@ export function mountFlooringView({ document, request, canEditEstimate, canEditC
             ${index ? `<label>시공평수 (평)<input data-floor-field="area" type="number" min="0" max="2000" step="0.001" value="${entry.area || ""}"></label>`
               : '<label>공용부 시공평수 (평)<output data-floor-common></output></label>'}
             <label>로스율 (%)<input data-floor-field="loss" type="number" min="0" max="100" step="0.01" value="${entry.loss ?? ""}"
-              placeholder="${product?.loss_percent ?? product?.defaultLoss ?? 15}"></label>
+              placeholder="${product?.loss_percent ?? product?.defaultLoss ?? ""}"></label>
           </div>
           <p data-floor-meta>${product ? esc(`${product.label || flooringProductLabel(product)} · ${packText(product)}`) : ""}</p>
           ${index ? '<button type="button" data-floor-remove>이 구역 삭제</button>' : ""}
