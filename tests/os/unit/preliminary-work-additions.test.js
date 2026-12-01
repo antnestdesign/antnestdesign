@@ -466,15 +466,16 @@ test("cabinet and dry vanity choices survive save projection and appear in both 
   const restored=projectStaffEstimate(row);
   expect(restored.inputs).toMatchObject(inputs);
   expect(restored.total).toBe(snapshot.total);
-  expect(restored.customerQuote.groups.flatMap(g=>g.items).filter(i=>i.name==="양중비용 별도"))
-    .toEqual([{name:"양중비용 별도",amount:0,amountText:"현장별 별도"}]);
+  const liftingNotice="자재 크기에 따라 ev사용 불가 시 양중비 별도";
+  expect(restored.customerQuote.groups.flatMap(g=>g.items).filter(i=>i.name===liftingNotice))
+    .toEqual([{name:liftingNotice,amount:0,amountText:"현장별 별도"}]);
   const reread=await calculateStaffEstimate(validateStaffBody({inputs:{projectName:"입력 검증"}}),actor("staff"),row);
   expect(reread.total).toBe(snapshot.total);
   document.body.innerHTML='<div id="printQuoteSheet"></div>';
   const print=createEstimatePrint({document,customerWon:String,formatDateTime:String,printGroupLabels:{}});
   for(const action of [print.renderPrintQuote,print.renderCustomerSummaryPrint]){
     action(restored.customerQuote);
-    expect(document.getElementById("printQuoteSheet").textContent).toContain("양중비용 별도");
+    expect(document.getElementById("printQuoteSheet").textContent).toContain(liftingNotice);
     if(action===print.renderPrintQuote)expect(document.getElementById("printQuoteSheet").textContent).toContain("건식세면대 PS 하부장");
   }
 });

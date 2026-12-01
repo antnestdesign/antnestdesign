@@ -143,7 +143,7 @@ test("saved transport charges stay pinned; new quotes only disclose separate lif
   expect(detail(run({...scope,carrySelected:true,carryFloor:"1"}),"소운반비")).toBeUndefined();
   const current=run({...scope,countertopTransport:true,countertopLadder:true,carrySelected:true});
   expect(current.details.some(d=>/상판 운반비|상판 사다리차/.test(d.item))).toBe(false);
-  expect(current.quoteLines.filter(l=>l.description==="양중비용 별도")).toEqual([{process:"양중비",description:"양중비용 별도",amountText:"현장별 별도",revenue:0}]);
+  expect(current.quoteLines.filter(l=>l.process==="양중비")).toEqual([{process:"양중비",description:"자재 크기에 따라 ev사용 불가 시 양중비 별도",amountText:"현장별 별도",revenue:0}]);
   expect(detail(current,"소운반비").revenue).toBe(2340000);
 });
 

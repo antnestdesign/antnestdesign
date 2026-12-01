@@ -74,6 +74,33 @@ test("customer detail print shows sales rows, never private costs or margin",()=
   dom.window.close();
 });
 
+test.each(["양중비 별도", "양중비용 별도"])("documents update standalone legacy lifting notice: %s", oldNotice => {
+  const fixture = documentFixture({ count: 3 });
+  fixture.quote.groups.push({ label: "기타", total: 0, items: [{ name: oldNotice, amount: 0, amountText: "현장별 별도" }] });
+  fixture.snapshot.spec_snapshot[0].item_name = oldNotice;
+  fixture.documents[0].content_json.generated_sections.confirmed_notes = `현장 확인\r\n※ ${oldNotice}.\r\n${oldNotice} 없음`;
+  const saved = hash(freeze(fixture));
+  const next = "자재 크기에 따라 ev사용 불가 시 양중비 별도";
+  const dom = new JSDOM('<section id="printQuoteSheet"></section>');
+  const document = dom.window.document;
+  const print = createEstimatePrint({ document, customerWon: won, formatDateTime: () => "", printGroupLabels: {} });
+  print.renderCustomerSummaryPrint(fixture.quote);
+  expect(document.querySelector("footer").textContent).toContain(`※ ${next}`);
+  expect(document.querySelector(".document-summary-table").textContent).not.toContain("기타");
+  print.renderPrintQuote(fixture.quote);
+  expect(document.querySelector(".document-quote-table").textContent).toContain(next);
+  expect(document.querySelector("footer").textContent).toContain(won(fixture.quote.total));
+
+  createContractPrint({ document, formatDateTime: () => "" }).renderContractPrintSheet("ALL", fixture.snapshot, fixture.documents);
+  expect(document.querySelector(".document-quote-table").textContent).toContain(next);
+  expect(document.querySelector(".document-quote-table").textContent).toContain("현장별 별도");
+  expect(document.querySelector(".contract-spec-print-table").textContent).toContain(next);
+  expect(document.querySelector(".contract-fixed-terms").textContent).toContain(`※ ${next}.`);
+  expect(document.querySelector(".contract-fixed-terms").textContent).toContain(`${oldNotice} 없음`);
+  expect(hash(fixture)).toBe(saved);
+  dom.window.close();
+});
+
 test("48 fixed clauses and saved payment/contractor source of truth remain unchanged", () => {
   expect(CONTRACT_FIXED_TERM_LINES).toStrictEqual(contractCostGolden.configs.CONTRACT_FIXED_TERM_LINES);
   const fixture = documentFixture({ count: 3 });

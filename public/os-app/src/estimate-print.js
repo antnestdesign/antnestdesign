@@ -1,7 +1,7 @@
 import { won as formatWon, escapeHtml } from "./utils.js";
 import { renderCustomerQuoteRows } from "./document-print.js";
 import { customerQuoteProjection } from "./customer-quote.js";
-import { COUNTERTOP_LIFTING_NOTICE } from "./trade-revision-inputs.js";
+import { COUNTERTOP_LIFTING_NOTICE, normalizeLiftingNotice } from "./lifting-notice.js";
 const won=value=>value==null?'—':formatWon(value);
 const percent=value=>value==null?'—':`${(value*100).toFixed(1)}%`;
 
@@ -11,9 +11,10 @@ function renderPrintQuote(quote, { mode = "detail" } = {}) {
   if (!sheet || !quote) return;
   quote=customerQuoteProjection(quote);
   const summary = mode === "customer-summary";
-  const separateLifting = summary && quote.groups.some(group => group.items.some(item => item.name === COUNTERTOP_LIFTING_NOTICE));
+  const isLiftingNotice = item => normalizeLiftingNotice(item.name).trim() === COUNTERTOP_LIFTING_NOTICE;
+  const separateLifting = summary && quote.groups.some(group => group.items.some(isLiftingNotice));
   const summaryGroups = separateLifting
-    ? quote.groups.filter(group => group.total !== 0 || group.items.some(item => item.name !== COUNTERTOP_LIFTING_NOTICE))
+    ? quote.groups.filter(group => group.total !== 0 || group.items.some(item => !isLiftingNotice(item)))
     : quote.groups;
   sheet.innerHTML = `
     <article class="contract-print-page customer-quote-document">

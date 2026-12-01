@@ -1,5 +1,6 @@
 import { escapeHtml } from "./utils.js";
 import { renderCustomerQuoteRows } from "./document-print.js";
+import { normalizeLiftingNotice } from "./lifting-notice.js";
 import { contractPrintValue, contractPrintMoney, contractPrintInfo, normalizeContractPaymentSchedule } from "./contract-view-model.js";
 
 export const CONTRACT_FIXED_TERM_LINES = [
@@ -455,7 +456,7 @@ function renderContractPrintDocument(snapshot, documents = snapshot.contract_doc
       </section>
       <section class="contract-print-section contract-fixed-terms">
         ${saved?.confirmed_choices?`<h2>현장별 선택사항</h2><p>고객 진행 업무: ${escapeHtml((saved.confirmed_choices.customer_admin_tasks||[]).join(', ')||'없음')}</p><p>시공자 포함 업무: ${escapeHtml((saved.confirmed_choices.contractor_admin_tasks||[]).join(', ')||'없음')}</p>${[saved.confirmed_choices.existing_finish_exclusion,saved.confirmed_choices.existing_pipe_cleaning_exclusion].filter(Boolean).map(line=>`<p>${escapeHtml(line)}</p>`).join('')}`:''}
-        ${saved?.confirmed_notes?`<h2>특약·비고</h2><p style="white-space:pre-wrap">${escapeHtml(saved.confirmed_notes)}</p>`:''}
+        ${saved?.confirmed_notes?`<h2>특약·비고</h2><p style="white-space:pre-wrap">${escapeHtml(normalizeLiftingNotice(saved.confirmed_notes))}</p>`:''}
         ${renderContractFixedTerms(Array.isArray(saved?.fixed_term_lines) ? saved.fixed_term_lines : CONTRACT_FIXED_TERM_LINES)}
       </section>
       <section class="contract-print-section document-signature-intro">
@@ -520,12 +521,12 @@ function renderContractSpecPrint(snapshot) {
             ${specs.length ? specs.map((spec) => `
               <tr>
                 <td>${escapeHtml(spec.work_category || "-")}</td>
-                <td>${escapeHtml(spec.item_name || spec.standard_item_name || "-")}</td>
+                <td>${escapeHtml(normalizeLiftingNotice(spec.item_name || spec.standard_item_name) || "-")}</td>
                 <td>${escapeHtml(contractPrintValue(spec.quantity))}</td>
                 <td>${escapeHtml(contractPrintValue(spec.unit))}</td>
                 <td>${escapeHtml(spec.selected_grade || "-")}</td>
-                <td>${escapeHtml(spec.specification || "-")}</td>
-                <td>${escapeHtml(spec.changed_specification || "-")}</td>
+                <td>${escapeHtml(normalizeLiftingNotice(spec.specification) || "-")}</td>
+                <td>${escapeHtml(normalizeLiftingNotice(spec.changed_specification) || "-")}</td>
               </tr>
             `).join("") : `<tr><td colspan="7">견적에 연결된 표준사양이 없습니다.</td></tr>`}
           </tbody>
