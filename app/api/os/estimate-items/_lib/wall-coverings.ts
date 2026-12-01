@@ -1,4 +1,5 @@
 import { finite, freezeDefinition, object } from './model.js';
+import { WALL_COVERING_UNSELECTED, wallCoveringArea } from '../../../../../public/os-app/src/wall-covering-inputs.js';
 
 // Zinus 2026-11-20, page 5. Use the printed box price even if the square-meter
 // price would imply a different rounded amount. These are material costs only.
@@ -43,21 +44,25 @@ export const wallCoveringVersion = (id: string) => wallCoveringVersions.find(row
 
 export function wallCoveringMeasurements(raw: unknown) {
   const values=object(raw,['quantity','length','height']);
-  const area=finite(values.quantity);
   const length=finite(values.length??0);
   const height=finite(values.height??0);
+  // Earlier saved quotes carry a manually entered area. New zones and edited
+  // dimensions omit it, so the server calculates area from the dimensions.
+  const area=Object.hasOwn(values,'quantity')?finite(values.quantity):wallCoveringArea(length,height);
   return {area,length,height,complete:area>0&&length>0};
 }
 
 export function wallCoveringWork(selections: unknown) {
-  let length=0, incomplete=false;
+  let length=0, incomplete=false, missingProduct=false;
   if(Array.isArray(selections))for(const selection of selections){
+    if(selection?.versionId===WALL_COVERING_UNSELECTED){missingProduct=true;continue;}
     if(typeof selection?.versionId!=='string'||wallCoveringVersion(selection.versionId)?.frozen.costUnit==null)continue;
     const scope=wallCoveringMeasurements(selection.inputs);
     if(scope.complete)length+=scope.length;
     else incomplete=true;
   }
-  return {length,incomplete};
+  return {length,incomplete,missingProduct};
 }
 
-export const wallCoveringMeasurementsMissing='벽장재 구역별 시공면적과 가로길이를 입력해 주세요.';
+export const wallCoveringMeasurementsMissing='벽장재 구역별 가로길이와 세로높이를 입력해 주세요.';
+export const wallCoveringProductMissing='벽장재 구역별 자재를 선택해 주세요.';

@@ -11,7 +11,7 @@ import { withBathroomTileMaterialPolicy } from '../../_lib/calculation/bathroom-
 import { PreliminaryPolicyError,policyRateValues } from '../../_lib/calculation/preliminary-policy.js';
 import { baseEstimate, appendEstimateItems } from '../../estimate-items/_lib/preliminary';
 import { ItemDefinitionError, publicItemState } from '../../estimate-items/_lib/model.js';
-import { wallCoveringMeasurementsMissing, wallCoveringWork } from '../../estimate-items/_lib/wall-coverings';
+import { wallCoveringMeasurementsMissing, wallCoveringProductMissing, wallCoveringWork } from '../../estimate-items/_lib/wall-coverings';
 import {applyManagementFinancials} from './management-financials';
 import {
   COST_ITEM_DEFINITIONS, ESTIMATE_INPUT_SCHEMA, PRIVATE_ESTIMATE_INPUTS,
@@ -291,7 +291,12 @@ function estimateCalculationInputs(inputs, previous, { preview, preserveSnapshot
 function wallCoveringCarpentry(original, requestedSelections) {
   const savedSelections = original?.estimate_data?.itemBuilder?.selections;
   const work = wallCoveringWork(requestedSelections === undefined ? savedSelections : requestedSelections);
-  return { ...work, changed: work.length !== wallCoveringWork(savedSelections).length };
+  return {
+    length: work.length,
+    changed: work.length !== wallCoveringWork(savedSelections).length,
+    issues: [work.missingProduct&&wallCoveringProductMissing,work.incomplete&&wallCoveringMeasurementsMissing]
+      .filter(Boolean).map(message=>({trade:"Carpentry",message})),
+  };
 }
 
 function finishEstimateCalculation(snapshot, issues) {
@@ -359,7 +364,7 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   const wallCarpentry=wallCoveringCarpentry(original,body.itemSelections);
   const useStoredQuote=!applyCurrent&&!wallCarpentry.changed&&Array.isArray(old?.customerQuote?.groups)&&(!changed.length||changed.length===1&&changed[0]==='existingPipeCleaningEnabled');
   const { calculationInputs, issues } = estimateCalculationInputs(inputs,existing?(old||{}):null,{preview,preserveSnapshot:useStoredQuote});
-  if (wallCarpentry.incomplete) issues.push({trade:"Carpentry",message:wallCoveringMeasurementsMissing});
+  issues.push(...wallCarpentry.issues);
   const costs=await trustedCostContext(existing,applyCurrent);
   const rateValues={...costs.rateValues};
   if(body.rateValues!==undefined){
@@ -422,7 +427,7 @@ export async function calculateStaffEstimate(validated, context, existing = null
   const wallCarpentry=wallCoveringCarpentry(original,validated.itemSelections);
   const useStoredQuote = hasStoredQuote && !wallCarpentry.changed && (!calculating.length || calculating.length===1&&calculating[0]==="existingPipeCleaningEnabled");
   const { calculationInputs, issues } = estimateCalculationInputs(inputs,existing?(oldData||{}):null,{preview,preserveSnapshot:useStoredQuote});
-  if (wallCarpentry.incomplete) issues.push({trade:"Carpentry",message:wallCoveringMeasurementsMissing});
+  issues.push(...wallCarpentry.issues);
   let snapshot;
   let recalculated = false;
   if (useStoredQuote && calculating.length === 0) snapshot = clone(oldData);

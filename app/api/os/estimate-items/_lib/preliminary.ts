@@ -4,7 +4,8 @@ import { evaluateItem, itemCatalog, priceUnits, object } from './model.js';
 import { assertBuilderActor, builderMode, itemId, requireBuilder, versionForAdoption } from './service';
 import { isDeepStrictEqual } from 'node:util';
 import { normalizeManualWorks, publicManualWork, manualWorkInput, manualWorkAmount, manualWorkName } from '../../../../../public/os-app/src/manual-work.js';
-import { wallCoveringMeasurements, wallCoveringMeasurementsMissing } from './wall-coverings';
+import { wallCoveringMeasurements, wallCoveringMeasurementsMissing, wallCoveringProductMissing } from './wall-coverings';
+import { WALL_COVERING_UNSELECTED } from '../../../../../public/os-app/src/wall-covering-inputs.js';
 
 const labels:Record<string,string>={demolition:'철거',electrical:'전기/조명',bathroom:'욕실',wallpaper:'도배',film:'필름',flooring:'바닥',carpentry:'목공',furniture:'가구',finish:'기타'};
 const groups:Record<string,string>={demolition:'demolition',electrical:'electrical',bathroom:'bathroom',wallpaper:'wallpaper',film:'film',flooring:'flooring',carpentry:'carpentry',furniture:'base',finish:'misc'};
@@ -57,6 +58,10 @@ export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,or
   for(const row of manualWorks){if(ids.has(row.id))throw new ApiError(400,'추가 공사 식별자가 중복됐습니다.');ids.add(row.id);}
   const privateRows:Array<Selection&{version:Version}>=[],publicRows:PublicRow[]=[],details:Detail[]=[],core=createEstimateCalculation();
   for(const s of normalized){
+    if(s.versionId===WALL_COVERING_UNSELECTED){
+      if(preview)continue;
+      throw new ApiError(400,wallCoveringProductMissing);
+    }
     const old=previous?.privateRows.find(r=>r.id===s.id&&r.versionId===s.versionId);
     const row=old?.version||await versionForAdoption(s.versionId);
     const wall=row.catalog_group==='wallCovering',d=row.frozen.definition;

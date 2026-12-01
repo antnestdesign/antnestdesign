@@ -1,5 +1,6 @@
 import { validateExpression, evaluateExpression } from '../../_lib/calculation/preliminary-policy.js';
 import { detailedLineAmount } from '../../../../../public/os-app/src/detailed-money.js';
+import { WALL_COVERING_DIMENSIONS } from '../../../../../public/os-app/src/wall-covering-inputs.js';
 
 export const ITEM_TRADES = { demolition:'철거·인허가',electrical:'전기·조명',bathroom:'욕실·타일',wallpaper:'도배',film:'필름',flooring:'바닥',carpentry:'목공',furniture:'가구',finish:'마감·기타' };
 export const ITEM_UNITS = ['개','식','평','㎡','m','품','일','장','통','롤','박스'];
@@ -90,8 +91,7 @@ export function freezeDefinition(d, masters) {
 export function itemCatalog(row, privileged=false) {
   const f=row.frozen, d=definition(f.definition);
   const wall=row.catalog_group==='wallCovering';
-  const inputs=wall?[{key:'length',label:'가로길이',unit:'mm'},{key:'height',label:'세로높이',unit:'mm'},
-    {key:'quantity',label:'시공면적',unit:'㎡'}]:inputFields(d);
+  const inputs=wall?WALL_COVERING_DIMENSIONS:inputFields(d);
   return {id:row.id,templateId:row.template_id,version:row.version,name:d.name,trade:d.trade,spec:d.spec,unit:d.unit,
     inputs,recipeLabel:({quantity:'수량 직접 입력',length:'길이 환산',area:'가로 × 세로',pack:'면적별 묶음 올림'})[d.recipe.kind],
     saleUnitPrice:priceUnits(f).detailedUnit,

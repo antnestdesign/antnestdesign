@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { mountEstimateItemBuilder } from '../../../public/os-app/src/estimate-item-builder.js';
 import { mountPreliminaryEstimateView } from '../../../public/os-app/src/preliminary-estimate-view.js';
+import { WALL_COVERING_UNSELECTED } from '../../../public/os-app/src/wall-covering-inputs.js';
 import { evaluateItem, publicItemState } from '../../../app/api/os/estimate-items/_lib/model.js';
 import { appendEstimateItems, baseEstimate } from '../../../app/api/os/estimate-items/_lib/preliminary';
 import { publishedItems } from '../../../app/api/os/estimate-items/_lib/service';
@@ -83,6 +84,18 @@ test('adds zone widths once to the artwall labor and machinery basis without der
   const altered=await calc({itemSelections:[first,{...second,inputs:{...second.inputs,height:2200,quantity:9}}]});
   expect(rows(altered)).toEqual(rows(quote));
   expect(altered.itemBuilder.publicRows.map(row=>row.quantity)).toEqual([2,4]);
+  const auto=[{...first,inputs:{length:2000,height:2400}},
+    {...second,versionId:wallCoveringVersions[0].id,inputs:{length:2000,height:1500}}];
+  const automatic=await calc({itemSelections:auto});
+  expect(rows(automatic)).toEqual(rows(quote));
+  expect(automatic.itemBuilder.publicRows.map(row=>[row.versionId,row.quantity,row.amount])).toEqual([
+    [auto[0].versionId,2,184000],
+    [auto[1].versionId,1,189000],
+  ]);
+  const draft=[auto[0],{...auto[1],versionId:WALL_COVERING_UNSELECTED}];
+  expect((await calc({itemSelections:draft},true)).incompleteItems[0].message).toMatch(/자재를 선택/);
+  await expect(calc({itemSelections:draft})).rejects.toMatchObject({status:400});
+  await expect(calc({itemSelections:[{...auto[0],inputs:{length:2000,height:0}}]})).rejects.toMatchObject({status:400});
   const incomplete=[first,{...second,inputs:{...second.inputs,length:0}}];
   const preview=await calc({itemSelections:incomplete},true);
   expect(preview.incompleteItems[0]).toMatchObject({trade:'Carpentry'});
@@ -109,21 +122,49 @@ test('offers wall coverings immediately after wall and door carpentry, separatel
     const view=mountEstimateItemBuilder({document,request:async key=>key==='state'?{mode:'ON'}:catalog,role:()=>'staff',changed:vi.fn()});
     await view.loadCatalog();
     const wall=document.querySelector('[data-item-quote="wallCovering"]');
-    const picker=wall.querySelector('select');
     expect(wall.previousElementSibling.querySelector('.check-title').textContent).toContain('벽체/도어 목공');
-    expect(picker.options).toHaveLength(18);
-    expect(picker.querySelectorAll('option:disabled')).toHaveLength(3);
     expect(document.querySelector('[data-item-quote="carpentry"] select').options).toHaveLength(1);
-    picker.value=catalog[7].id;
     wall.querySelector('[data-item-add]').click();
     wall.querySelector('[data-item-add]').click();
-    const selected=view.selections();
+    let selected=view.selections();
     expect(selected).toHaveLength(2);
-    expect(selected[0]).toMatchObject({versionId:catalog[7].id,inputs:{length:0,height:0,quantity:0}});
+    expect(selected[0]).toMatchObject({versionId:WALL_COVERING_UNSELECTED,inputs:{length:0,height:0}});
     expect([...wall.querySelectorAll('.item-quote-row > strong')].map(row=>row.textContent.slice(0,5))).toEqual(['벽장재 1','벽장재 2']);
-    expect([...wall.querySelectorAll('.item-quote-row:first-child input')].slice(0,3).map(input=>input.value)).toEqual(['','','']);
-    view.restore({itemSelections:selected,itemRows:[{...catalog[7],id:selected[0].id,quantity:1,amount:92000}]});
-    expect(wall.querySelector('output').textContent).toContain('92,000원');
+    const [first,second]=wall.querySelectorAll('.item-quote-row');
+    const set=(node,value,type='change')=>{node.value=value;node.dispatchEvent(new Event(type,{bubbles:true}));};
+    expect(first.querySelector('select').options).toHaveLength(18);
+    expect(first.querySelectorAll('option:disabled')).toHaveLength(4);
+    expect([...first.querySelectorAll('input')].map(input=>input.value)).toEqual(['','']);
+    set(first.querySelector('select'),catalog[7].id);
+    set(second.querySelector('select'),catalog[0].id);
+    set(first.querySelector('[data-item-key="length"]'),2000);
+    set(first.querySelector('[data-item-key="height"]'),2400,'input');
+    expect(first.querySelector('[data-wall-covering-area]').textContent).toBe('4.8㎡');
+    set(first.querySelector('[data-item-key="height"]'),2400);
+    set(second.querySelector('[data-item-key="length"]'),2000);
+    set(second.querySelector('[data-item-key="height"]'),1500);
+    expect(second.querySelector('[data-wall-covering-area]').textContent).toBe('3㎡');
+    selected=view.selections();
+    expect(selected.map(s=>[s.versionId,s.inputs])).toEqual([
+      [catalog[7].id,{length:2000,height:2400}],
+      [catalog[0].id,{length:2000,height:1500}],
+    ]);
+    set(first.querySelector('select'),catalog[8].id);
+    expect(view.selections()[0]).toMatchObject({versionId:catalog[8].id,inputs:{length:2000,height:2400}});
+    expect(view.selections()[1]).toEqual(selected[1]);
+    const final=view.selections();
+    view.result({itemRows:[{...catalog[7],versionId:catalog[7].id,id:selected[0].id,quantity:1,amount:92000}]});
+    expect(first.querySelector('[data-item-output]').textContent).toBe('계산 대기');
+    view.restore({itemSelections:[final[0],{...final[1],inputs:{...final[1].inputs,quantity:2}}],itemRows:[
+      {...catalog[8],versionId:catalog[8].id,id:final[0].id,quantity:2,amount:281000},
+    ]});
+    const restored=[...wall.querySelectorAll('.item-quote-row')];
+    expect(restored.map(row=>row.querySelector('select').value)).toEqual([catalog[8].id,catalog[0].id]);
+    expect(restored.map(row=>row.querySelector('[data-wall-covering-area]').textContent)).toEqual(['4.8㎡','2㎡']);
+    expect(restored[0].querySelector('[data-item-output]').textContent).toContain('281,000원');
+    set(restored[1].querySelector('[data-item-key="height"]'),1600);
+    expect(restored[1].querySelector('[data-wall-covering-area]').textContent).toBe('3.2㎡');
+    expect(view.selections()[1].inputs).toEqual({length:2000,height:1600});
   } finally {
     layout.destroy();
   }
