@@ -10,25 +10,41 @@ const boxCosts = Object.fromEntries(Object.entries(listBoxCosts).map(([code, pri
 const BOX_AREA = 1440000;
 const PYEONG_AREA = 3305785;
 const supplyCount = (area, coverage) => Math.ceil(area * 1000 / (PYEONG_AREA * Math.round(coverage * 1000)));
+const areaToMicros=area=>Math.round(area*1000)*1000;
+const tileSurface=(area,product)=>{
+  const buy=Math.ceil(area*115/(BOX_AREA*100));
+  return {buy,lay:Math.ceil(area/BOX_AREA),cost:buy*(boxCosts[product]||0)};
+};
+const tileLabor=(lay,minimum=700000)=>lay>0?Math.max(lay*38000,minimum):0;
 
 export function bathroomTileAmounts(room, laborEnabled, material = bathroomTileMaterialPolicy()) {
   // Use integer millionths of a square metre so exact box boundaries do not round up twice.
   const wallArea = room.wallLengthMm * 2400;
-  const floorArea = Math.round(room.floorArea * 1000) * 1000;
-  const wallBuy = Math.ceil(wallArea * 115 / (BOX_AREA * 100));
-  const floorBuy = Math.ceil(floorArea * 115 / (BOX_AREA * 100));
-  const wallLay = Math.ceil(wallArea / BOX_AREA);
-  const floorLay = Math.ceil(floorArea / BOX_AREA);
+  const floorArea = areaToMicros(room.floorArea);
+  const wall=tileSurface(wallArea,room.wallTile),floor=tileSurface(floorArea,room.floorTile);
   const cerafix = supplyCount(wallArea, material.parameters.bathTileCerafixCoverage);
   const dryfix = supplyCount(floorArea, material.parameters.bathTileDryfixCoverage);
   const grout = 2;
   return {
-    wallBuy, floorBuy, wallLay, floorLay, cerafix, dryfix, grout,
-    tile: wallBuy * (boxCosts[room.wallTile] || 0) + floorBuy * (boxCosts[room.floorTile] || 0),
+    wallBuy:wall.buy, floorBuy:floor.buy, wallLay:wall.lay, floorLay:floor.lay, cerafix, dryfix, grout,
+    tile: wall.cost + floor.cost,
     supplies: cerafix * material.prices.BATH_TILE_CERAFIX + dryfix * material.prices.BATH_TILE_DRYFIX + grout * material.prices.BATH_TILE_GROUT_MATERIAL,
-    labor: laborEnabled && room.labor && wallLay + floorLay > 0 ? Math.max((wallLay + floorLay) * 38000, 700000) : 0,
+    labor: laborEnabled && room.labor ? tileLabor(wall.lay+floor.lay) : 0,
     jolly: room.jolly ? 400000 : 0,
   };
+}
+
+export function nonBathroomTileDetails(state) {
+  const {nonBathroomTileEnabled:enabled,nonBathroomTileArea:area,nonBathroomTileProduct:product,nonBathroomTileScope:scope}=state;
+  if(!enabled||!(area>0)||!Object.hasOwn(BATHROOM_TILE_PRODUCTS,product))return [];
+  const tile=tileSurface(areaToMicros(area),product);
+  const prefix=scope?`욕실 외 타일 (${scope})`:"욕실 외 타일";
+  return [
+    [`자재 (${BATHROOM_TILE_PRODUCTS[product]})`,tile.cost,`${area}㎡ · 구매 ${tile.buy}박스`],
+    ["시공 인건비",tileLabor(tile.lay,0),`${area}㎡ · 시공 ${tile.lay}박스`],
+  ].map(([item,cost,input])=>({
+    group:"tile",item:`${prefix} ${item}`,cost,input,quantity:"1식",unitPrice:cost,fixedMarkup:0.30,
+  }));
 }
 
 export function bathroomTileDetails(state, policy) {

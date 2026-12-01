@@ -88,6 +88,10 @@ function inputValue(id, value, strict = false) {
       if (strict) throw new ApiError(400, "견적 수치가 허용 범위를 벗어났습니다.");
       return schema.value;
     }
+    if (id === "nonBathroomTileArea" && Number(numeric.toFixed(3)) !== numeric) {
+      if (strict) throw new ApiError(400, "욕실 외 타일 시공면적은 소수 셋째 자리까지 입력해 주세요.");
+      return schema.value;
+    }
   }
   return result;
 }
@@ -220,6 +224,10 @@ function estimateCalculationInputs(inputs, previous, { preview, preserveSnapshot
   if (previous && Boolean(inputs.flooringPlan) !== Boolean(previous.inputs?.flooringPlan))
     throw new ApiError(409, "저장 견적의 마루 산식은 변경할 수 없습니다.");
   const rooms = parseBathroomTileRooms(inputs.bathroomTileRooms);
+  if (inputs.sectionBathroomEnabled && inputs.nonBathroomTileEnabled) {
+    if(!(Number(inputs.nonBathroomTileArea)>0))omit("Bathroom", "욕실 외 타일 시공면적을 입력해 주세요.", { nonBathroomTileEnabled: false });
+    else if(!inputs.nonBathroomTileProduct)omit("Bathroom", "욕실 외 타일 제품을 선택해 주세요.", { nonBathroomTileEnabled: false });
+  }
   const hasPreviousTileRooms = inputValue("bathroomTileRooms", previous?.inputs?.bathroomTileRooms ?? "") !== "";
   if (previous && (rooms !== null) !== hasPreviousTileRooms)
     throw new ApiError(409, "저장 견적의 욕실 타일 산식은 변경할 수 없습니다.");

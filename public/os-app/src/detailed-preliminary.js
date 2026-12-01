@@ -54,6 +54,11 @@ export function buildPreliminaryPlan(reference, sourceId) {
       }
     }
     for (const [code, key] of [["BATH_BATHTUB", "bathroomBathtubUnits"], ["BATH_GLASS_BOOTH", "bathroomGlassBoothUnits"], ["BATH_GLASS_PARTITION", "bathroomGlassPartitionUnits"]]) number(code, key, "욕실 옵션 직접 입력");
+    const outsideTile=(reference?.customerQuote?.groups || []).flatMap(g => g.items || []).some(r => /^욕실 외 타일/.test(r.name) && Number(r.amount)>0);
+    if (enabled("nonBathroomTileEnabled") || (!Object.hasOwn(i, "nonBathroomTileEnabled") && outsideTile)) {
+      review("bathroom", "욕실 외 타일", ["nonBathroomTileScope","nonBathroomTileArea","nonBathroomTileProduct"],
+        "원본에 선택한 제품과 시공 범위를 확인해 주세요. 기존 상세 견적의 비욕실 타일 단가는 자동으로 적용하지 않습니다.", "TILE_AREA");
+    }
     if (enabled("tileEnabled") || enabled("tileGroutEnabled") || positive(i.bathroomMasonryWallUnits)) review("bathroom", "타일·줄눈·조적 범위", ["tileEnabled", "tileGroutEnabled", "bathroomMasonryWallUnits"], "욕실/비욕실 구분과 실제 면적·구성을 확인해 주세요. 조적은 확인된 현장 품목만 연결하며 임의 생성하지 않습니다.", ["TILE_LABOR_WORKER", "TILE_LABOR_HELPER", "BATH_PORCELAIN_TILE_MATERIAL", "TILE_GROUT", "TILE_AREA"]);
   }
   if (section("Wallpaper")) {

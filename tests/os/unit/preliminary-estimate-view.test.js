@@ -42,14 +42,14 @@ test("all 145 original controls retain identity, attributes, values, disabled st
   const original = inputs();
   const before = values().sort((a, b) => a.id.localeCompare(b.id));
   expect(original.filter(node => !Object.hasOwn(PRELIMINARY_WORK_INPUT_SCHEMA, node.id) && !Object.hasOwn(CARPENTRY_INPUT_SCHEMA, node.id))).toHaveLength(145);
-  expect(original).toHaveLength(159);
+  expect(original).toHaveLength(163);
   mount();
-  expect(inputs()).toHaveLength(159);
-  expect(new Set(inputs().map(node => node.id)).size).toBe(159);
+  expect(inputs()).toHaveLength(163);
+  expect(new Set(inputs().map(node => node.id)).size).toBe(163);
   for (const node of original) expect(document.getElementById(node.id)).toBe(node);
   expect(values().sort((a, b) => a.id.localeCompare(b.id))).toStrictEqual(before);
   expect(document.querySelectorAll(".preliminary-trade")).toHaveLength(9);
-  const count = [14, 13, 10, 6, 2, 4, 24, 65, 7];
+  const count = [14, 13, 14, 6, 2, 4, 24, 65, 7];
   PRELIMINARY_TRADES.forEach((trade, index) => {
     expect(document.getElementById(`preliminary-${trade.id}`).querySelectorAll("input, select, textarea")).toHaveLength(count[index]);
   });
@@ -148,7 +148,7 @@ test("presentation never calculates, saves, normalizes values or registers dupli
   expect(source).not.toMatch(/\b(calculate|refresh|fetch|saveEstimate|updateEstimate|normalizeIntegerInput)\s*\(/);
   mount();
   expect(mountPreliminaryEstimateView({ document, getContext: () => ({}), onPrint() {} })).toBeNull();
-  expect(inputs()).toHaveLength(159);
+  expect(inputs()).toHaveLength(163);
 });
 
 test("summary does not report a disabled demolition sub-option or an unused floor grade", () => {
@@ -175,8 +175,9 @@ test("unchecked saved trades remain part of quote, with explicit source and no r
   expect(electrical.querySelector(".preliminary-amount-source").textContent).toBe("저장 금액 포함");
   expect(electrical.querySelector(".preliminary-trade-summary").textContent).toBe("입력 미선택");
   expect(document.getElementById("clientTotal").previousElementSibling.textContent).toBe("저장 견적 총액");
-  expect(document.querySelector(".preliminary-source-notice").hidden).toBe(false);
-  expect(document.querySelector(".preliminary-source-notice").textContent).toContain("고객 출력은 저장 견적 기준");
+  const savedNotice=document.querySelector(".preliminary-source-notice:not([role='status'])");
+  expect(savedNotice.hidden).toBe(false);
+  expect(savedNotice.textContent).toContain("고객 출력은 저장 견적 기준");
   expect(document.querySelector(".preliminary-overview").textContent).not.toContain("참고금액");
   expect(JSON.stringify(estimate)).toBe(before);
 });

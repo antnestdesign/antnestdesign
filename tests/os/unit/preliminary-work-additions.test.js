@@ -13,6 +13,7 @@ import {createEstimatePrint} from "../../../public/os-app/src/estimate-print.js"
 import {mountPreliminaryEstimateView} from "../../../public/os-app/src/preliminary-estimate-view.js";
 import {mountSiteCostView} from "../../../public/os-app/src/site-cost-view.js";
 import {mountEstimateItemBuilder} from "../../../public/os-app/src/estimate-item-builder.js";
+import {bathroomTileAmounts} from "../../../app/api/os/_lib/calculation/calculator/bathroom-tile.js";
 
 const mock = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("../../../app/api/os/_lib/server", () => ({
@@ -27,6 +28,92 @@ const wood = { sectionCarpentryEnabled: true, carpentryMoldingEnabled: true, car
 const elec = { sectionElectricalEnabled: true, electricalOutletMoveEnabled: true, electricalOutletMoveUnits: "3", electricalSwitchMoveEnabled: true, electricalSwitchMoveUnits: "2" };
 const row = (r, name) => r.details.find(d => d.item === name);
 beforeEach(() => mock.fetch.mockResolvedValue([{ item_code: "DEMO_CABINET_PER_JA", cost_price: 25000, unit: "자", default_margin_rate: .3, is_active: true }]));
+
+test("non-bathroom tile opens directly after the bathroom rows and keeps entered values while unchecked",()=>{
+  document.body.innerHTML=readFileSync("public/os-app/index.html","utf8");
+  mountTradeRevisionInputs(document);
+  const sync=mountBathroomTileInputs(document), get=id=>document.getElementById(id);
+  const restore=createEstimateRestore({document,elements:Object.fromEntries([...document.querySelectorAll("[id]")].map(n=>[n.id,n])),excludedInputById:{}});
+  const tile=get("nonBathroomTileEnabled"),area=get("nonBathroomTileArea"),fields=get("nonBathroomTileFields");
+  get("bathroomUnits").value="2";
+  get("sectionBathroomEnabled").checked=true;
+  sync();restore.syncSectionLocks();restore.syncBlockLocks();
+  expect(tile.closest("[data-non-bathroom-tile]").previousElementSibling.querySelectorAll("legend")).toHaveLength(2);
+  expect(fields.hidden).toBe(true);
+  expect(area.disabled).toBe(true);
+  tile.checked=true;
+  sync();restore.syncSectionLocks();restore.syncBlockLocks();
+  expect(fields.hidden).toBe(false);
+  expect(area.disabled).toBe(false);
+  area.value="10";
+  expect(get("nonBathroomTileProduct").options).toHaveLength(7);
+  get("nonBathroomTileProduct").value="ara-600";
+  tile.checked=false;
+  sync();restore.syncSectionLocks();restore.syncBlockLocks();
+  expect(fields.hidden).toBe(true);
+  expect(area.value).toBe("10");
+  expect(get("nonBathroomTileProduct").value).toBe("ara-600");
+});
+
+test("non-bathroom tile prices and saves independently without changing the bathroom count or prices",async()=>{
+  const inputs={projectName:"Synthetic tile",sectionBathroomEnabled:true,bathroomUnits:"0",
+    tileEnabled:false,nonBathroomTileEnabled:true,nonBathroomTileScope:"현관",nonBathroomTileArea:"10",nonBathroomTileProduct:"ara-600"};
+  const original=await calculateStaffEstimate(validateStaffBody({inputs}),actor("staff"));
+  expect(original.internalDetails).toMatchObject([
+    {item:"욕실 외 타일 (현관) 자재 (실속형 600×600)",cost:146880,customerRevenue:190000},
+    {item:"욕실 외 타일 (현관) 시공 인건비",cost:266000,customerRevenue:345000},
+  ]);
+  expect(bathroomTileAmounts({wallLengthMm:0,floorArea:10,floorTile:"ara-600",labor:true},true).labor).toBe(700000);
+  const large=calc({...inputs,nonBathroomTileArea:"40"});
+  const sameRule=bathroomTileAmounts({wallLengthMm:0,floorArea:40,floorTile:"ara-600",labor:true},true);
+  expect(large.details.map(d=>d.cost)).toEqual([sameRule.tile,sameRule.labor]);
+  const saved=estimateRowPayload(original), publicQuote=projectStaffEstimate(saved);
+  expect(publicQuote).not.toHaveProperty("internalDetails");
+  expect(publicQuote.inputs).toMatchObject({bathroomUnits:"0",nonBathroomTileEnabled:true,nonBathroomTileScope:"현관",nonBathroomTileArea:"10",nonBathroomTileProduct:"ara-600"});
+  expect(publicQuote.customerQuote.groups).toEqual([expect.objectContaining({label:"욕실",total:535000})]);
+  const reopened=await calculateStaffEstimate(validateStaffBody({inputs:publicQuote.inputs}),actor("staff"),saved);
+  expect(reopened.total).toBe(original.total);
+  const bath={...inputs,bathroomUnits:"1",tileEnabled:true,bathroomTileRooms:JSON.stringify([{wallLengthMm:8000,floorArea:4,wallTile:"ara-1200",floorTile:"ara-600",labor:true,jolly:false}])};
+  const withTile=calc(bath),without=calc({...bath,nonBathroomTileEnabled:false});
+  expect(withTile.details.filter(d=>!d.item.startsWith("욕실 외 타일"))).toEqual(without.details);
+  expect(withTile.directCost-without.directCost).toBe(412880);
+});
+
+test.each(["legacy","v2"])("adds outside tile to an older %s quote without repricing its bathroom",async version=>{
+  const rooms=version==="legacy"?"":JSON.stringify([{wallLengthMm:8000,floorArea:4,wallTile:"ara-1200",floorTile:"ara-600",labor:true,jolly:false}]);
+  const inputs={projectName:"Existing synthetic tile quote",sectionBathroomEnabled:true,bathroomUnits:"1",tileEnabled:true,
+    tradeFormulaVersion:version,bathroomTileRooms:rooms};
+  const original=await calculateStaffEstimate(validateStaffBody({inputs}),actor("staff"));
+  for(const key of Object.keys(original.inputs).filter(key=>key.startsWith("nonBathroomTile")))delete original.inputs[key];
+  const existing=estimateRowPayload(original),before=structuredClone(existing);
+  const untouched=await calculateStaffEstimate(validateStaffBody({inputs:{}}),actor("staff"),existing);
+  expect(untouched.customerQuote.groups).toEqual(original.customerQuote.groups);
+  expect(projectStaffEstimate(existing).inputs.nonBathroomTileEnabled).toBe(false);
+  const updated=await calculateStaffEstimate(validateStaffBody({inputs:{nonBathroomTileEnabled:true,nonBathroomTileScope:"현관",
+    nonBathroomTileArea:"10",nonBathroomTileProduct:"ara-600"}}),actor("staff"),existing);
+  expect(updated.inputs.bathroomTileRooms).toBe(rooms);
+  expect(updated.internalDetails.filter(d=>!d.item.startsWith("욕실 외 타일"))).toEqual(original.internalDetails);
+  expect(updated.total-original.total).toBe(535000);
+  expect(existing).toEqual(before);
+});
+
+test("missing outside tile area leaves the other estimate rows priced but blocks saving",async()=>{
+  const inputs={...demo,projectName:"Synthetic tile missing area",sectionBathroomEnabled:true,
+    bathroomUnits:"0",nonBathroomTileEnabled:true,nonBathroomTileArea:"0"};
+  const request=validateStaffBody({inputs});
+  const preview=await calculateStaffEstimate(request,actor("staff"),null,{preview:true});
+  expect(preview.total).toBeGreaterThan(0);
+  expect(preview.incompleteItems).toEqual([{trade:"Bathroom",message:"욕실 외 타일 시공면적을 입력해 주세요."}]);
+  await expect(calculateStaffEstimate(request,actor("staff"))).rejects.toThrow(/욕실 외 타일 시공면적/);
+  await expect(calculateStaffEstimate(validateStaffBody({inputs:{...inputs,nonBathroomTileArea:"10"}}),actor("staff"))).rejects.toThrow(/욕실 외 타일 제품/);
+});
+
+test("outside tile remains distinguishable in a detailed quote even when the old reference omits its input fields",()=>{
+  const source={inputs:{sectionBathroomEnabled:true,nonBathroomTileEnabled:true,nonBathroomTileScope:"현관",nonBathroomTileArea:"10",nonBathroomTileProduct:"ara-600"}};
+  expect(buildPreliminaryPlan(source,"test")).toMatchObject({rows:[],reviews:[{label:"욕실 외 타일",inputs:["nonBathroomTileScope","nonBathroomTileArea","nonBathroomTileProduct"],standardIds:["std-TILE_AREA"]}]});
+  const legacyReference={inputs:{},customerQuote:{groups:[{label:"욕실",total:535000,items:[{name:"욕실 외 타일 (현관) 자재",amount:190000},{name:"욕실 외 타일 (현관) 시공 인건비",amount:345000}]}]}};
+  expect(buildPreliminaryPlan(legacyReference,"test").reviews).toEqual([expect.objectContaining({label:"욕실 외 타일",standardIds:["std-TILE_AREA"]})]);
+});
 
 test("Khanstone products and thickness appear only for the matching active work",()=>{
   document.body.innerHTML=readFileSync("public/os-app/index.html","utf8");

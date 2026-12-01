@@ -5,7 +5,7 @@ import { finishMaterialRates } from "../rates/finish.js";
 import { miscRates } from "../rates/misc.js";
 import { carpentryAssemblies, applySiteCostOverrides } from "../site-costs.js";
 import { bathroomDetails } from "./bathroom.js";
-import { bathroomTileDetails } from "./bathroom-tile.js";
+import { bathroomTileDetails, nonBathroomTileDetails } from "./bathroom-tile.js";
 import { parseBathroomTileRooms } from "../../../../../../public/os-app/src/bathroom-tile-inputs.js";
 import { kitchenDetails } from "./kitchen.js";
 import { doorDetails } from "./door.js";
@@ -1142,6 +1142,7 @@ function calculate(state) {
 
   addModuleDetails(details, bathroomDetails(state, rates.bathroom, policy), margin, state.corrections.option);
   addModuleDetails(details, bathroomTileDetails(state, policy), 0.30, 0);
+  addModuleDetails(details, nonBathroomTileDetails(state), 0.30, 0);
 
   const wallpaperUnitDays = wallpaperDays(state.wallpaperPreset, state.wallpaperBaseCoatEnabled);
   addUnitDetail(details, {
@@ -1806,6 +1807,10 @@ function readState(inputs = {}) {
     flooringWoodGrade: el.flooringWoodGrade?.value || "editone",
     bathroomEnabled: bathroomSection,
     bathroomTileRooms: parseBathroomTileRooms(inputs.bathroomTileRooms ?? ""),
+    nonBathroomTileEnabled: bathroomSection && checkedValue("nonBathroomTileEnabled"),
+    nonBathroomTileArea: nonnegative("nonBathroomTileArea"),
+    nonBathroomTileProduct: el.nonBathroomTileProduct?.value || "",
+    nonBathroomTileScope: String(el.nonBathroomTileScope?.value || "").trim(),
     bathroomUnits: integerValue("bathroomUnits"),
     bathroomFixtureGrade: el.bathroomFixtureGrade?.value || "standard",
     bathroomFanType: el.bathroomFanType.value,

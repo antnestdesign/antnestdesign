@@ -1,4 +1,5 @@
 import {TRADE_REVISION_INPUTS,TRADE_PRIVATE_INPUTS} from "./trade-revision-inputs.js";
+import { BATHROOM_TILE_PRODUCTS } from "./bathroom-tile-inputs.js";
 export const CARPENTRY_INPUT_SCHEMA = {
   carpentryCostMode: { type: "select-one", value: "assembly-v1", choices: ["legacy", "assembly-v1"] },
   carpentryCofferUnits: { type: "number", value: "1", min: 0, max: 1000 },
@@ -10,6 +11,10 @@ export const CARPENTRY_INPUT_SCHEMA = {
 export const PRELIMINARY_WORK_INPUT_SCHEMA = {
   ...TRADE_REVISION_INPUTS,
   bathroomTileRooms: { type: "text", value: "[]", maxLength: 16000 },
+  nonBathroomTileEnabled: { type: "checkbox", value: false },
+  nonBathroomTileScope: { type: "text", value: "", maxLength: 80 },
+  nonBathroomTileArea: { type: "number", value: "0", min: 0, max: 1000 },
+  nonBathroomTileProduct: { type: "select-one", value: "", choices: ["", ...Object.keys(BATHROOM_TILE_PRODUCTS)] },
   flooringPlan: { type: "text", value: "", maxLength: 4000 },
   demolitionBasicEnabled: { type: "checkbox", value: false },
   demolitionBasicType: { type: "select-one", value: "normal", choices: ["normal", "special"] },

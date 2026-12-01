@@ -4,6 +4,15 @@ export function mountBathroomTileInputs(document) {
   const count = document.getElementById("bathroomUnits");
   const toggle = document.getElementById("tileEnabled");
   const section = document.getElementById("sectionBathroomEnabled");
+  const otherTile = document.getElementById("nonBathroomTileEnabled");
+  const otherTileFields = document.getElementById("nonBathroomTileFields");
+  const otherTileProduct = document.getElementById("nonBathroomTileProduct");
+  for(const [id,name] of Object.entries(BATHROOM_TILE_PRODUCTS)){
+    const option=document.createElement("option");
+    option.value=id;
+    option.textContent=name;
+    otherTileProduct?.append(option);
+  }
   const caption = toggle.parentElement.querySelector("span");
   const legacyCaption = caption.textContent;
   const host = document.createElement("div");
@@ -16,6 +25,8 @@ export function mountBathroomTileInputs(document) {
   const rows = document.createElement("div");
   host.append(value, rows);
   count.closest(".furniture-block").after(host);
+  const otherTileBlock = otherTile?.closest("[data-non-bathroom-tile]");
+  if (otherTileBlock) host.after(otherTileBlock);
   let renderedValue, renderedCount, rooms = [];
 
   const fields = [
@@ -93,6 +104,7 @@ export function mountBathroomTileInputs(document) {
   toggle.addEventListener("change", applyLaborToAllRooms);
 
   return () => {
+    if (otherTileFields) otherTileFields.hidden = !otherTile.checked;
     const legacy = value.value === "";
     host.hidden = legacy;
     count.max = legacy ? "" : String(BATHROOM_TILE_LIMIT);

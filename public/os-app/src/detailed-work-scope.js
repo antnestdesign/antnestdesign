@@ -17,6 +17,11 @@ export function requiredWorkScopes(definition, reference) {
     if (Number(i.bathroomMasonryWallUnits) > 0) add("masonry", "조적벽 추가 작업", ["TILE_LABOR_WORKER"]);
     if (reference?.customerQuote?.groups?.some(g => g.items?.some(r => /^비욕실 타일/.test(r.name) && Number(r.amount) > 0))) add("non-bath-tile", "비욕실 타일 자재·노무", ["TILE_AREA"]);
   }
+  if (definition.trade === "bathroom" && definition.standardIds?.includes("std-TILE_AREA") &&
+      !definition.inputs.includes("bathroomMasonryWallUnits") &&
+      (definition.inputs.includes("nonBathroomTileArea") || /^욕실 외 타일/.test(definition.label || ""))) {
+    add("non-bath-tile", "욕실 외 타일 자재·노무", ["TILE_AREA"]);
+  }
   return scopes;
 }
 export function scopeCompatible(scope, item) {
