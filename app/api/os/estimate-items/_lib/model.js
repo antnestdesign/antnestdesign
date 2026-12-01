@@ -59,10 +59,18 @@ export function inputFields(d) {
 export function quantity(d, values) {
   const fields=inputFields(d);object(values,fields.map(f=>f.key));
   const vars=Object.fromEntries(fields.map(f=>[f.key,finite(values[f.key])]));
+  if(d.recipe.kind==='pack'){
+    // Exact decimal arithmetic avoids billing another box at a pack boundary.
+    const micro=value=>BigInt(Math.round(value*1000000));
+    const numerator=micro(vars.quantity)*(100000000n+micro(d.recipe.waste));
+    const denominator=micro(d.recipe.step)*100000000n;
+    const boxes=(numerator+denominator-1n)/denominator;
+    if(boxes>100000n)fail('산출 수량이 허용 범위를 초과했습니다.');
+    return Number(boxes);
+  }
   let expr=d.recipe.kind==='length'?op('divide',v('length'),n(1000)):
     d.recipe.kind==='area'?op('divide',op('multiply',v('width'),v('height')),n(d.unit==='평'?3305800:1000000)):v('quantity');
   expr=op('multiply',expr,n(1+d.recipe.waste/100));
-  if (d.recipe.kind==='pack') expr=op('ceil',op('divide',expr,n(d.recipe.step)));
   validateExpression(expr,new Set(fields.map(f=>f.key)));
   const result=evaluateExpression(expr,vars);
   if (!Number.isFinite(result)||result<0||result>100000) fail('산출 수량이 허용 범위를 초과했습니다.');
@@ -81,9 +89,13 @@ export function freezeDefinition(d, masters) {
 }
 export function itemCatalog(row, privileged=false) {
   const f=row.frozen, d=definition(f.definition);
+  const wall=row.catalog_group==='wallCovering';
+  const inputs=wall?[{key:'length',label:'가로길이',unit:'mm'},{key:'height',label:'세로높이',unit:'mm'},
+    {key:'quantity',label:'시공면적',unit:'㎡'}]:inputFields(d);
   return {id:row.id,templateId:row.template_id,version:row.version,name:d.name,trade:d.trade,spec:d.spec,unit:d.unit,
-    inputs:inputFields(d),recipeLabel:({quantity:'수량 직접 입력',length:'길이 환산',area:'가로 × 세로',pack:'면적별 묶음 올림'})[d.recipe.kind],
+    inputs,recipeLabel:({quantity:'수량 직접 입력',length:'길이 환산',area:'가로 × 세로',pack:'면적별 묶음 올림'})[d.recipe.kind],
     saleUnitPrice:priceUnits(f).detailedUnit,
+    ...(wall?{catalogGroup:'wallCovering'}:{}),
     ...(privileged?{costUnit:f.costUnit,definition:d}: {})};
 }
 export function priceUnits(frozen,preliminaryMargin=.3,detailedMargin=.25){
@@ -104,7 +116,7 @@ export function publicItemState(state) {
   const safeValues=raw=>Object.fromEntries(Object.entries(raw||{}).filter(([k,v])=>valueKeys.includes(k)&&typeof v==='number'&&Number.isFinite(v)));
   return {
     itemSelections:(state?.selections||[]).map(r=>({...pick(r,['id','versionId']),inputs:safeValues(r.inputs)})),
-    itemRows:(state?.publicRows||[]).map(r=>({...pick(r,['id','versionId','templateId','version','name','trade','spec','unit','quantity','saleUnitPrice','amount']),
+    itemRows:(state?.publicRows||[]).map(r=>({...pick(r,['id','versionId','templateId','version','name','trade','spec','unit','quantity','saleUnitPrice','amount','catalogGroup']),
       inputs:(Array.isArray(r.inputs)?r.inputs:[]).filter(f=>valueKeys.includes(f.key)).map(f=>pick(f,['key','label','unit']))})),
     manualWorks:(state?.manualWorks||[]).map(r=>({...pick(r,['id','trade','name']),amount:typeof r.amount==='number'&&Number.isSafeInteger(r.amount)&&r.amount>=0?r.amount:null,note:typeof r.note==='string'?r.note:''}))
   };

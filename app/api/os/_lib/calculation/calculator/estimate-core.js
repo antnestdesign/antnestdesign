@@ -453,6 +453,8 @@ const carpentryCofferDays = (type) => ({
   change: rates.carpentry.cofferChangeDays,
 }[type] || 0);
 
+const artwallLaborDays = lengthMm => mmToM(lengthMm) * rates.carpentry.artwallDaysPerM;
+
 function carpentryLaborDays(state) {
   const ceilingWorkDays = state.carpentryCurtainBoxEnabled
     ? (
@@ -466,8 +468,8 @@ function carpentryLaborDays(state) {
 
   return (
     ceilingWorkDays +
-    mmToM(state.carpentryArtwallM) * rates.carpentry.artwallDaysPerM +
-    mmToM(state.carpentryPartitionM) * rates.carpentry.artwallDaysPerM +
+    artwallLaborDays(state.carpentryArtwallM) +
+    artwallLaborDays(state.carpentryPartitionM) +
     state.carpentryHiddenDoorUnits * rates.carpentry.hiddenDoorDays +
     (state.carpentryMoldingEnabled ? rates.carpentry.moldingDays : 0) +
     (state.carpentryBaseboardEnabled ? rates.carpentry.baseboardDays : 0)
@@ -1229,10 +1231,11 @@ function calculate(state) {
 
   let legacyWork = state.carpentryCostMode === "assembly-v1" ? { ...state, carpentryCofferType: "none", carpentryCurtainBoxUnits: 0, carpentryDropCeilingUnits: 0, carpentryCeilingFanUnits: 0 } : state;
   if (state.carpentryIndirectT3Mm > 0) legacyWork = { ...legacyWork, carpentryIndirectLightUnits: 0 };
-  const carpentryRawDays = carpentryLaborDays(legacyWork);
+  const legacyCarpentryDays = carpentryLaborDays(legacyWork);
+  const carpentryRawDays = legacyCarpentryDays + artwallLaborDays(options.wallCoveringLengthMm ?? 0);
   const carpentryDays = rule('carpentry.laborRound',{rawDays:carpentryRawDays},()=>Math.ceil(carpentryRawDays));
   const carpentryMaterials = carpentryMaterialCounts(legacyWork);
-  const carpentryActive = hasCarpentryWork(legacyWork, carpentryRawDays, carpentryMaterials);
+  const carpentryActive = hasCarpentryWork(legacyWork, legacyCarpentryDays, carpentryMaterials);
   addUnitDetail(details, {
     group: "carpentry",
     item: "목공 인건비",

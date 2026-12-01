@@ -84,21 +84,39 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
     for(const action of['preview','publish','active'])if(n.hasAttribute(`data-builder-${action}`))execute(action);
   }
   function renderQuotes(){
-    for(const [trade,key]of Object.entries(sectionKeys)){
+    const panels=[...Object.entries(sectionKeys),['wallCovering',sectionKeys.carpentry]];
+    for(const [section,key]of panels){
+      const wall=section==='wallCovering',trade=wall?'carpentry':section;
       const panel=document.getElementById(`preliminary-section${key}Enabled`);if(!panel)continue;
-      let node=panel.querySelector('[data-item-quote]');
+      let node=panel.querySelector(`:scope > [data-item-quote="${section}"]`);
+      if(wall&&!node)continue;
       if(!node){
         node=document.createElement('section');node.className='item-quote';node.dataset.itemQuote=trade;
         const lastTradeInput=panel.querySelector(':scope > [data-last-trade-input]');
         panel.insertBefore(node,lastTradeInput?.nextElementSibling??null);
       }
-      const own=selections.filter(s=>catalog.find(c=>c.id===s.versionId)?.trade===trade||rows.find(r=>r.id===s.id)?.trade===trade);
-      const available=catalog.filter(c=>c.trade===trade);
+      const belongs=item=>item?.trade===trade&&(item.catalogGroup==='wallCovering')===wall;
+      const own=selections.filter(s=>belongs(catalog.find(c=>c.id===s.versionId)||rows.find(r=>r.id===s.id)));
+      const available=catalog.filter(belongs);
+      const heading=wall?'벽장재':'추가 공사';
+      const pickerLabel=wall?heading:`${trades[trade]} ${heading}`;
+      const scope=wall?'<p>자재: 입력 면적 기준 · 목수·기계품: 구역별 가로길이 합계 기준</p>':'';
+      const productOptions=available.map(c=>`<option value="${c.id}" ${c.saleUnitPrice===null?'disabled':''}>${esc(c.name)}${wall?` · ${esc(c.spec)}`:''}${c.saleUnitPrice===null?' · 단가 미정':''}</option>`).join('');
       node.hidden=mode==='OFF'&&!own.length;
-      node.innerHTML=`<h4>추가 공사</h4>${mode==='ON'?`<div class="item-quote-add"><select aria-label="${esc(trades[trade])} 추가 공사" data-item-choose="${trade}"><option value="">항목 선택</option>${available.map(c=>`<option value="${c.id}" ${c.saleUnitPrice===null?'disabled':''}>${esc(c.name)}${c.saleUnitPrice===null?' · 가격 미설정':''}</option>`).join('')}</select><button type="button" data-item-add="${trade}">추가</button></div>`:''}<div>${own.map(s=>{const row=rows.find(r=>r.id===s.id),c=catalog.find(c=>c.id===s.versionId)||row;const inputs=Array.isArray(c?.inputs)?c.inputs:Object.keys(s.inputs).map(key=>({key,label:'수량',unit:c?.unit||''}));return `<div class="item-quote-row"><strong>${esc(c?.name||'저장 항목')}</strong>${inputs.map(f=>`<label>${esc(f.label)} (${esc(f.unit)})<input type="number" min="0" max="1000000" step="0.000001" data-item-input="${s.id}" data-item-key="${esc(f.key)}" value="${s.inputs[f.key]??0}" ${mode==='ON'?'':'disabled'}></label>`).join('')}<output data-item-output="${s.id}">${row?`${row.quantity.toLocaleString('ko-KR')}${esc(row.unit)} · ${money(row.amount)}`:'계산 대기'}</output><button type="button" data-item-remove="${s.id}" ${mode==='ON'?'':'disabled'}>삭제</button></div>`;}).join('')}</div>`;
+      const selectionRows=own.map((selection,index)=>{
+        const row=rows.find(r=>r.id===selection.id),entry=catalog.find(c=>c.id===selection.versionId)||row;
+        const fields=Array.isArray(entry?.inputs)?entry.inputs:Object.keys(selection.inputs).map(key=>({key,label:'수량',unit:entry?.unit||''}));
+        const title=esc(entry?.name||'저장 항목');
+        const inputs=fields.map(field=>{
+          const value=wall?selection.inputs[field.key]||'':selection.inputs[field.key]??0;
+          return `<label>${esc(field.label)} (${esc(field.unit)})<input type="number" min="0" max="1000000" step="0.000001" data-item-input="${selection.id}" data-item-key="${esc(field.key)}" value="${esc(value)}" ${mode==='ON'?'':'disabled'}></label>`;
+        }).join('');
+        return `<div class="item-quote-row"><strong>${wall?`벽장재 ${index+1} · `:''}${title}</strong>${inputs}<output data-item-output="${selection.id}">${row?esc(quoteAmount(row)):'계산 대기'}</output><button type="button" data-item-remove="${selection.id}" ${mode==='ON'?'':'disabled'}>삭제</button></div>`;
+      }).join('');
+      node.innerHTML=`<h4>${heading}</h4>${scope}${mode==='ON'?`<div class="item-quote-add"><select aria-label="${esc(pickerLabel)}" data-item-choose="${section}"><option value="">항목 선택</option>${productOptions}</select><button type="button" data-item-add="${section}">${wall?'구역 추가':'추가'}</button></div>`:''}<div>${selectionRows}</div>`;
       for(const row of rows){const output=node.querySelector(`[data-item-output="${row.id}"]`);if(output)output.textContent=quoteAmount(row);}
       node.onchange=e=>{const n=e.target;if(!n.dataset.itemInput||mode!=='ON')return;e.stopPropagation();const s=selections.find(s=>s.id===n.dataset.itemInput);s.inputs[n.dataset.itemKey]=Number(n.value);changed();};
-      node.onclick=e=>{const n=e.target.closest('button');if(!n||mode!=='ON')return;e.stopPropagation();if(n.dataset.itemAdd){const id=node.querySelector('[data-item-choose]').value,c=catalog.find(c=>c.id===id);if(!c)return;selections.push({id:crypto.randomUUID(),versionId:id,inputs:Object.fromEntries(c.inputs.map(f=>[f.key,1]))});renderQuotes();changed();}else if(n.dataset.itemRemove){if(!document.defaultView.confirm('이 추가 공사를 삭제할까요?'))return;selections=selections.filter(s=>s.id!==n.dataset.itemRemove);renderQuotes();changed();}};
+      node.onclick=e=>{const n=e.target.closest('button');if(!n||mode!=='ON')return;e.stopPropagation();if(n.dataset.itemAdd){const picker=node.querySelector('[data-item-choose]'),id=picker.value,c=available.find(c=>c.id===id);if(!c||c.saleUnitPrice===null)return;selections.push({id:crypto.randomUUID(),versionId:id,inputs:Object.fromEntries(c.inputs.map(f=>[f.key,wall?0:1]))});renderQuotes();if(wall)node.querySelector('[data-item-choose]').value=id;changed();}else if(n.dataset.itemRemove){if(!document.defaultView.confirm(wall?'이 벽장재 구역을 삭제할까요?':'이 추가 공사를 삭제할까요?'))return;selections=selections.filter(s=>s.id!==n.dataset.itemRemove);renderQuotes();changed();}};
     }
     manual.render();
   }
@@ -127,7 +145,14 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
     manualWorks(){return manual.rows();},
     hasPendingManual(){return manual.isDirty();},
     restore(estimate){selections=structuredClone(estimate?.itemSelections??estimate?.itemBuilder?.selections??[]);rows=structuredClone(estimate?.itemRows??estimate?.itemBuilder?.publicRows??[]);manual.restore(estimate);renderQuotes();},
-    result(estimate){rows=structuredClone(estimate?.itemRows??estimate?.itemBuilder?.publicRows??[]);for(const row of rows){const n=document.querySelector(`[data-item-output="${row.id}"]`);if(n)n.textContent=quoteAmount(row);}},
+    result(estimate){
+      rows=structuredClone(estimate?.itemRows??estimate?.itemBuilder?.publicRows??[]);
+      const byId=new Map(rows.map(row=>[row.id,row]));
+      for(const output of document.querySelectorAll('[data-item-quote="wallCovering"] [data-item-output]')){
+        if(!byId.has(output.dataset.itemOutput))output.textContent='계산 대기';
+      }
+      for(const row of rows){const n=document.querySelector(`[data-item-output="${row.id}"]`);if(n)n.textContent=quoteAmount(row);}
+    },
     reset(){selections=[];rows=[];manual.reset();renderQuotes();},
     canClose(){if(busy){document.defaultView.alert('항목 처리가 끝난 뒤 다시 시도해 주세요.');return false;}return !dirty&&!manual.isDirty()||document.defaultView.confirm('저장하지 않은 견적 항목 변경사항을 닫을까요?');},
     clear(){generation++;mode='OFF';catalog=[];masters=[];data={items:[],versions:[]};config=null;selected=null;dirty=false;busy=false;preview=null;selections=[];rows=[];manual.reset();if(host){host.hidden=true;host.replaceChildren();}document.getElementById('openEstimateItemBuilderButton')?.remove();renderQuotes();},

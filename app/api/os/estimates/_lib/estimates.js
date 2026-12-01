@@ -11,6 +11,7 @@ import { withBathroomTileMaterialPolicy } from '../../_lib/calculation/bathroom-
 import { PreliminaryPolicyError,policyRateValues } from '../../_lib/calculation/preliminary-policy.js';
 import { baseEstimate, appendEstimateItems } from '../../estimate-items/_lib/preliminary';
 import { ItemDefinitionError, publicItemState } from '../../estimate-items/_lib/model.js';
+import { wallCoveringMeasurementsMissing, wallCoveringWork } from '../../estimate-items/_lib/wall-coverings';
 import {applyManagementFinancials} from './management-financials';
 import {
   COST_ITEM_DEFINITIONS, ESTIMATE_INPUT_SCHEMA, PRIVATE_ESTIMATE_INPUTS,
@@ -287,6 +288,12 @@ function estimateCalculationInputs(inputs, previous, { preview, preserveSnapshot
   return { calculationInputs, issues };
 }
 
+function wallCoveringCarpentry(original, requestedSelections) {
+  const savedSelections = original?.estimate_data?.itemBuilder?.selections;
+  const work = wallCoveringWork(requestedSelections === undefined ? savedSelections : requestedSelections);
+  return { ...work, changed: work.length !== wallCoveringWork(savedSelections).length };
+}
+
 function finishEstimateCalculation(snapshot, issues) {
   if (!issues.length) return applyManagementFinancials(snapshot);
   // Show only calculated work; the final discount may exceed this temporary subtotal.
@@ -349,8 +356,10 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   delete effective.existingPipeCleaningEnabled;Object.assign(baseline,effective);
   const changed=Object.keys(ESTIMATE_INPUT_SCHEMA).filter(id=>!metadataInputs.has(id)&&inputValue(id,inputs[id])!==inputValue(id,baseline[id]));
   const applyCurrent=inputs.preliminaryPolicySelection==='current';
-  const useStoredQuote=!applyCurrent&&Array.isArray(old?.customerQuote?.groups)&&(!changed.length||changed.length===1&&changed[0]==='existingPipeCleaningEnabled');
+  const wallCarpentry=wallCoveringCarpentry(original,body.itemSelections);
+  const useStoredQuote=!applyCurrent&&!wallCarpentry.changed&&Array.isArray(old?.customerQuote?.groups)&&(!changed.length||changed.length===1&&changed[0]==='existingPipeCleaningEnabled');
   const { calculationInputs, issues } = estimateCalculationInputs(inputs,existing?(old||{}):null,{preview,preserveSnapshot:useStoredQuote});
+  if (wallCarpentry.incomplete) issues.push({trade:"Carpentry",message:wallCoveringMeasurementsMissing});
   const costs=await trustedCostContext(existing,applyCurrent);
   const rateValues={...costs.rateValues};
   if(body.rateValues!==undefined){
@@ -366,7 +375,7 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   if(preliminaryPolicy)for(const code of Object.keys(carpentryPrices))carpentryPrices[code].price=preliminaryPolicy.config.prices[code];
   const flooring = await resolveFlooring(inputs, old?.flooringCostSnapshot, {preview:preview&&!useStoredQuote});
   issues.push(...(flooring.issues||[]).map(message=>({trade:"Flooring",message})));
-  const core=createEstimateCalculation({rateValues,carpentryPrices,preliminaryPolicy:preliminaryPolicy?.config,flooringRows:flooring.rows}),state=core.readState(calculationInputs),result=core.calculate(state);
+  const core=createEstimateCalculation({rateValues,carpentryPrices,preliminaryPolicy:preliminaryPolicy?.config,flooringRows:flooring.rows,wallCoveringLengthMm:wallCarpentry.length}),state=core.readState(calculationInputs),result=core.calculate(state);
   const costRows=describeSiteRows(result.details);
   if(!applyCurrent&&old?.costSnapshot?.items?.length&&!old.costSnapshot.preliminaryPolicy&&changed.length&&state.wallpaperMaterialEnabled&&!old.costSnapshot.items.some(i=>i.itemCode==='WALLPAPER_MATERIAL_PER_PYEONG'))throw new ApiError(409,'저장 당시 원가 스냅샷에 도배 자재비가 없어 현재 원가와 섞어 계산하지 않았습니다.');
   const groups=core.groupedCustomerItems(result.details,result.quoteLines),total=groups.reduce((n,g)=>n+amount(g.total),0),savedAt=new Date().toISOString();
@@ -382,13 +391,13 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
     costBreakdown:costRows, reviewNotice:costRows.some(r=>r.missing||r.stale)||state.carpentryCostMode==='assembly-v1'&&state.carpentryCeilingFanUnits>0,
     customerQuote:{projectName:state.projectName,clientName:state.clientName,phone:state.clientPhone,areaPyeong:state.areaPyeong,status:state.status,savedAt,total,totalText:money(total),groups},
   },state.existingPipeCleaningEnabled);
-  if(!applyCurrent&&Array.isArray(old?.customerQuote?.groups)&&changed.length===0)snapshot=clone(old);
-  else if(!applyCurrent&&Array.isArray(old?.customerQuote?.groups)&&changed.length===1&&changed[0]==='existingPipeCleaningEnabled')snapshot=core.applyExistingPipeCleaningAdjustment(old,inputs.existingPipeCleaningEnabled === true);
+  if(useStoredQuote&&changed.length===0)snapshot=clone(old);
+  else if(useStoredQuote)snapshot=core.applyExistingPipeCleaningAdjustment(old,inputs.existingPipeCleaningEnabled === true);
   Object.assign(snapshot,{projectName:state.projectName,clientName:state.clientName,phone:state.clientPhone,areaPyeong:state.areaPyeong,status:state.status,address:body.address??snapshot.address??'',savedAt,
     inputs:{...snapshot.inputs,...incoming,...baseCountertopPolicyValues(inputs)}});
   snapshot.inputs.preliminaryPolicySelection='saved';
   Object.assign(snapshot.customerQuote,{projectName:snapshot.projectName,clientName:snapshot.clientName,phone:snapshot.phone,areaPyeong:snapshot.areaPyeong,status:snapshot.status,savedAt});
-  snapshot=await appendEstimateItems(snapshot,body.itemSelections,original,context,body.manualWorks);
+  snapshot=await appendEstimateItems(snapshot,body.itemSelections,original,context,body.manualWorks,{preview});
   snapshot=finishEstimateCalculation(snapshot,issues);
   if(snapshot.itemBuilder||Number(snapshot.inputs.managementCost)||Number(snapshot.inputs.managementDiscount)){result.directCost=snapshot.costTotal;result.customerRevenue=snapshot.total;result.profit=snapshot.internalSummary.profit;result.details=snapshot.internalDetails;result.actualMargin=snapshot.marginRate===null?null:snapshot.marginRate/100;}
   return {snapshot,result,costRows:snapshot.costBreakdown||costRows};
@@ -410,12 +419,14 @@ export async function calculateStaffEstimate(validated, context, existing = null
   const changed = staffInputIds.filter((id) => inputValue(id, inputs[id]) !== inputValue(id, baseline[id]));
   const calculating = changed.filter((id) => !metadataInputs.has(id));
   const hasStoredQuote = Array.isArray(oldData?.customerQuote?.groups);
-  const useStoredQuote = hasStoredQuote && (!calculating.length || calculating.length===1&&calculating[0]==="existingPipeCleaningEnabled");
+  const wallCarpentry=wallCoveringCarpentry(original,validated.itemSelections);
+  const useStoredQuote = hasStoredQuote && !wallCarpentry.changed && (!calculating.length || calculating.length===1&&calculating[0]==="existingPipeCleaningEnabled");
   const { calculationInputs, issues } = estimateCalculationInputs(inputs,existing?(oldData||{}):null,{preview,preserveSnapshot:useStoredQuote});
+  if (wallCarpentry.incomplete) issues.push({trade:"Carpentry",message:wallCoveringMeasurementsMissing});
   let snapshot;
   let recalculated = false;
-  if (hasStoredQuote && calculating.length === 0) snapshot = clone(oldData);
-  else if (hasStoredQuote && calculating.length === 1 && calculating[0] === "existingPipeCleaningEnabled") {
+  if (useStoredQuote && calculating.length === 0) snapshot = clone(oldData);
+  else if (useStoredQuote) {
     snapshot = createEstimateCalculation().applyExistingPipeCleaningAdjustment(oldData, inputs.existingPipeCleaningEnabled);
   } else {
     recalculated = true;
@@ -423,7 +434,7 @@ export async function calculateStaffEstimate(validated, context, existing = null
     const flooring = await resolveFlooring(inputs, oldData?.flooringCostSnapshot, {preview});
     issues.push(...(flooring.issues||[]).map(message=>({trade:"Flooring",message})));
     const core = createEstimateCalculation({ rateValues: costs.rateValues, carpentryPrices: costs.carpentryPrices,
-      preliminaryPolicy:costs.preliminaryPolicy?.config, flooringRows: flooring.rows });
+      preliminaryPolicy:costs.preliminaryPolicy?.config, flooringRows: flooring.rows, wallCoveringLengthMm:wallCarpentry.length });
     const state = core.readState(calculationInputs);
     if (oldData?.costSnapshot?.items?.length && !oldData.costSnapshot.preliminaryPolicy && state.wallpaperMaterialEnabled
       && !oldData.costSnapshot.items.some((item) => item.itemCode === "WALLPAPER_MATERIAL_PER_PYEONG")) {
@@ -456,7 +467,7 @@ export async function calculateStaffEstimate(validated, context, existing = null
   if (!existing) snapshot.author = { user_id: context.authUser.id, user_email: context.profile.email, role: context.profile.role };
   Object.assign(snapshot.customerQuote, { projectName: snapshot.projectName, clientName: snapshot.clientName,
     phone: snapshot.phone, areaPyeong: snapshot.areaPyeong, status: snapshot.status, savedAt: snapshot.savedAt });
-  return finishEstimateCalculation(await appendEstimateItems(snapshot,validated.itemSelections,original,context,validated.manualWorks),issues);
+  return finishEstimateCalculation(await appendEstimateItems(snapshot,validated.itemSelections,original,context,validated.manualWorks,{preview}),issues);
 }
 
 export function estimateRowPayload(snapshot) {

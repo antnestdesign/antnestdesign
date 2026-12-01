@@ -4,6 +4,7 @@ import { evaluateItem, itemCatalog, priceUnits, object } from './model.js';
 import { assertBuilderActor, builderMode, itemId, requireBuilder, versionForAdoption } from './service';
 import { isDeepStrictEqual } from 'node:util';
 import { normalizeManualWorks, publicManualWork, manualWorkInput, manualWorkAmount, manualWorkName } from '../../../../../public/os-app/src/manual-work.js';
+import { wallCoveringMeasurements, wallCoveringMeasurementsMissing } from './wall-coverings';
 
 const labels:Record<string,string>={demolition:'철거',electrical:'전기/조명',bathroom:'욕실',wallpaper:'도배',film:'필름',flooring:'바닥',carpentry:'목공',furniture:'가구',finish:'기타'};
 const groups:Record<string,string>={demolition:'demolition',electrical:'electrical',bathroom:'bathroom',wallpaper:'wallpaper',film:'film',flooring:'flooring',carpentry:'carpentry',furniture:'base',finish:'misc'};
@@ -25,7 +26,7 @@ export function baseEstimate(row:EstimateRow|null) {
   Object.assign(data,structuredClone(base));delete data.itemBuilder;delete data.costIncomplete;
   return {...row,total_price:data.total,cost_total:data.costTotal,margin_rate:data.marginRate,estimate_data:data};
 }
-export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,original:EstimateRow|null,user:UserContext,manualRequested?:unknown) {
+export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,original:EstimateRow|null,user:UserContext,manualRequested?:unknown,{preview=false}={}) {
   const previous=original?.estimate_data?.itemBuilder;
   const selections=requested===undefined?previous?.selections||[]:requested;
   if(!Array.isArray(selections)||selections.length>100)throw new ApiError(400,'추가 항목은 100개까지 사용할 수 있습니다.');
@@ -58,11 +59,19 @@ export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,or
   for(const s of normalized){
     const old=previous?.privateRows.find(r=>r.id===s.id&&r.versionId===s.versionId);
     const row=old?.version||await versionForAdoption(s.versionId);
-    const result=evaluateItem(row.frozen,s.inputs),d=row.frozen.definition;
+    const wall=row.catalog_group==='wallCovering',d=row.frozen.definition;
     const margin=Number(snapshot.inputs.targetMargin||30)/100;
     const units=priceUnits(row.frozen,margin);if(units.preliminaryUnit===null)throw new ApiError(409,`${d.name}: 판매가격 미설정입니다. 관리자에게 확인해 주세요.`);
+    const scope=wall?wallCoveringMeasurements(s.inputs):null;
+    if(scope&&!scope.complete){
+      if(preview)continue;
+      throw new ApiError(400,wallCoveringMeasurementsMissing);
+    }
+    const result=evaluateItem(row.frozen,scope?{quantity:scope.area}:s.inputs);
     const manual=d.pricing?.preliminarySaleUnit!=null;
-    const detail:Detail=core.makeDetail({group:groups[d.trade],item:d.name,input:'게시 항목',quantity:`${result.quantity}${d.unit}`,unitPrice:result.costUnit,cost:result.cost??0,margin,customerRevenue:manual?core.floorThousand(result.quantity*units.preliminaryUnit):undefined});
+    const detail:Detail=core.makeDetail({group:groups[d.trade],item:d.name,
+      input:scope?`${scope.length}mm${scope.height? ` × ${scope.height}mm`:''} · ${scope.area}㎡`:'게시 항목',
+      quantity:`${result.quantity}${d.unit}`,unitPrice:result.costUnit,cost:result.cost??0,margin,customerRevenue:manual?core.floorThousand(result.quantity*units.preliminaryUnit):undefined});
     if(result.cost===null){detail.cost=null;detail.profit=null;}
     if(!Number.isSafeInteger(detail.customerRevenue)||detail.customerRevenue<0||detail.customerRevenue>1e12)throw new ApiError(400,'추가 공사 금액이 허용 범위를 초과했습니다.');
     details.push(detail);

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ApiError, getUserContext, json, requireServiceRoleKey, supabaseFetch, type UserContext } from '../../_lib/server';
 import { definition, freezeDefinition, evaluateItem, itemCatalog, priceUnits, object, ItemDefinitionError, RESERVED_COST_CODES } from './model.js';
 import { createEstimateCalculation } from '../../_lib/calculation/calculator/estimate-core.js';
+import { wallCoveringVersion, wallCoveringVersions } from './wall-coverings';
 
 export function builderMode() {const value=process.env.AND_OS_ESTIMATE_ITEM_BUILDER_MODE;return value==='ON'||value==='READ_ONLY'?value:'OFF';}
 export function requireBuilder(write=false) {const mode=builderMode();if(mode==='OFF'||write&&mode!=='ON')throw new ApiError(mode==='OFF'?503:423,mode==='OFF'?'견적 항목 만들기가 비활성화되어 있습니다.':'견적 항목 만들기는 현재 읽기 전용입니다.');return mode;}
@@ -14,16 +15,24 @@ export function itemId(value:unknown):string {if(typeof value!=='string'||! /^[0
 const canonical=(value:unknown):unknown=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical((value as Record<string,unknown>)[k])])):value;
 function receipt(actor:string,id:string,revision:number,frozen:unknown,time:number) {return `${time}.${createHmac('sha256',requireServiceRoleKey()).update(JSON.stringify([actor,id,revision,canonical(frozen),time])).digest('base64url')}`;}
 function pricingBase(raw:unknown){const d=definition(raw);if(d.pricing){delete d.pricing.preliminarySaleUnit;delete d.pricing.detailedSaleUnit;}return JSON.stringify(canonical(d));}
-type Row={id:string;template_id:string;version:number;frozen:ReturnType<typeof freezeDefinition>};
+type Row={id:string;template_id:string;version:number;catalog_group?:string;frozen:ReturnType<typeof freezeDefinition>};
 export async function publishedItems(privileged=false) {
   requireBuilder();
   const rows=await supabaseFetch<Array<{current_version:string|null}>>('/rest/v1/estimate_item_templates?is_active=eq.true&select=current_version');
   const ids=rows.map(r=>r.current_version).filter(Boolean);
-  if(!ids.length)return [];
-  return (await supabaseFetch<Row[]>(`/rest/v1/estimate_item_versions?select=*&id=in.(${ids.join(',')})&order=published_at.desc`)).map(r=>itemCatalog(r,privileged));
+  const custom=ids.length?await supabaseFetch<Row[]>(`/rest/v1/estimate_item_versions?select=*&id=in.(${ids.join(',')})&order=published_at.desc`):[];
+  return [...wallCoveringVersions,...custom].map(r=>itemCatalog(r,privileged));
+}
+export async function referenceItemVersions(ids:string[]) {
+  const builtin=ids.flatMap(id=>wallCoveringVersion(itemId(id))??[]);
+  const customIds=ids.filter(id=>!wallCoveringVersion(id));
+  const custom=customIds.length?await supabaseFetch<Row[]>(`/rest/v1/estimate_item_versions?select=*&id=in.(${customIds.join(',')})`):[];
+  return [...builtin,...custom];
 }
 export async function versionForAdoption(id:string) {
   requireBuilder(true);itemId(id);
+  const builtin=wallCoveringVersion(id);
+  if(builtin)return builtin;
   const rows=await supabaseFetch<Row[]>(`/rest/v1/estimate_item_versions?id=eq.${id}&select=*`);
   const row=rows[0];if(!row)throw new ApiError(404,'게시 항목을 찾지 못했습니다.');
   const heads=await supabaseFetch<Array<{id:string}>>(`/rest/v1/estimate_item_templates?id=eq.${row.template_id}&is_active=eq.true&current_version=eq.${id}&select=id`);
