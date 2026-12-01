@@ -59,7 +59,7 @@ export function buildPreliminaryPlan(reference, sourceId) {
   if (section("Wallpaper")) {
     if (positive(i.areaPyeong)) add("WALLPAPER_MATERIAL_PER_PYEONG", Number(i.areaPyeong), ["sectionWallpaperEnabled", "areaPyeong"], "도배 잡자재 · 가견적 평형 기준", "estimate");
     for (const [part, gradeKey, lengthKey] of [["공용부", "wallpaperPublicMaterialGrade", "wallpaperPublicWallLengthM"], ["각방", "wallpaperRoomMaterialGrade", "wallpaperRoomWallLengthM"]]) {
-      const code = { besti: "WALLPAPER_ROLL_BESTI", diamant: "WALLPAPER_ROLL_DIAMANT", fortis: "WALLPAPER_ROLL_FORTIS" }[i[gradeKey]];
+      const code = { base: "WALLPAPER_ROLL_BASE", besti: "WALLPAPER_ROLL_BESTI", diamant: "WALLPAPER_ROLL_DIAMANT", fortis: "WALLPAPER_ROLL_FORTIS" }[i[gradeKey]];
       if (code && positive(i[lengthKey])) review("wallpaper", `${part} ${standardById(`std-${code}`).name}`, [gradeKey, lengthKey, "areaPyeong"], `벽 길이 ${i[lengthKey]}mm. 저장 참조에 롤 수·천장 배분·로스 기준이 없어 실측 수량 확인이 필요합니다.`, code);
     }
     if (i.wallpaperPreset) review("wallpaper", "도배 인력·잡자재", ["wallpaperPreset", "wallpaperBaseCoatEnabled", "areaPyeong"], "가견적 산출 품 수와 잡자재 범위는 공개 참조만으로 확정할 수 없습니다.", ["WALLPAPER_LABOR", "WALLPAPER_MATERIAL_PER_PYEONG"]);

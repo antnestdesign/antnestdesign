@@ -53,7 +53,7 @@ export function recommendedStandardIds(reference) {
   for (const [key, code] of Object.entries({ standardDownlightUnits: "ELEC_DOWNLIGHT", standardSquareLightUnits: "ELEC_SQUARE_LIGHT", standardCylinderLightUnits: "ELEC_CYLINDER_LIGHT", standardT3M: "ELEC_T3_PER_M", bathroomBathtubUnits: "BATH_BATHTUB", bathroomGlassBoothUnits: "BATH_GLASS_BOOTH", bathroomGlassPartitionUnits: "BATH_GLASS_PARTITION", kitchenSinkBowlUnits: "KITCHEN_SINK_BOWL", kitchenFaucetUnits: "KITCHEN_FAUCET", kitchenHoodUnits: "KITCHEN_HOOD" })) if (positive(key)) add(code);
   for (const [gate, key, code] of [["baseEnabled", "lowerCabinetM", "CABINET_LOWER"], ["baseEnabled", "upperCabinetM", "CABINET_UPPER"], ["islandEnabled", "islandM", "CABINET_ISLAND"], ["shoeEnabled", "shoeM", "CABINET_SHOE"], ["builtInEnabled", "builtInM", "CABINET_BUILT_IN_WARDROBE"]]) if (enabled(gate) && positive(key)) add(code);
   if (enabled("sectionWallpaperEnabled")) {
-    const codes = { besti: "WALLPAPER_ROLL_BESTI", diamant: "WALLPAPER_ROLL_DIAMANT", fortis: "WALLPAPER_ROLL_FORTIS" };
+    const codes = { base: "WALLPAPER_ROLL_BASE", besti: "WALLPAPER_ROLL_BESTI", diamant: "WALLPAPER_ROLL_DIAMANT", fortis: "WALLPAPER_ROLL_FORTIS" };
     for (const key of ["wallpaperPublicMaterialGrade", "wallpaperRoomMaterialGrade"]) if (codes[inputs[key]]) add(codes[inputs[key]]);
   }
   const names = new Set((reference?.customerQuote?.groups || []).flatMap(g => (g.items || []).map(i => i.name)));

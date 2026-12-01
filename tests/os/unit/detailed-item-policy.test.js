@@ -50,11 +50,12 @@ test("legacy LX master and saved prices survive exact recalculation with no live
   expect(validateIssuable({ editor: r.publicEditor, internal: r.internal, context })).toEqual(r.publicEditor);
   expect(r.internal.costTotal).toBe(180000);
 });
-test("18 old unregistered definitions remain, LX adds one, metadata and units remain stable", () => {
+test("legacy unregistered definitions remain while Base links to the wallpaper master", () => {
   const ids = ["WALLPAPER_MATERIAL_PER_PYEONG", "FILM_WOOD_ROLL", "MISC_WASTE", "MISC_PROTECTION", "MISC_CLEANING", ...["CURTAIN_BOX", "COFFER", "ARTWALL", "PARTITION", "HIDDEN_DOOR", "LINE_LIGHT", "INDIRECT_LIGHT", "DROP_CEILING", "MOLDING", "BASEBOARD"].map(s => `WOOD_${s}`), ...["MIDDLE", "STANDARD", "SLIDING"].map(s => `INTERIOR_DOOR_${s}`)];
   expect(ids).toHaveLength(18); for (const id of ids) expect(standardCatalog(masters).find(i => i.id === `std-${id}`).linked).toBe(false);
   expect(standardById("std-WALLPAPER_MATERIAL_PER_PYEONG").name).toBe("도배 잡자재 평당");
-  expect(STANDARD_ITEMS).toHaveLength(107);
+  expect(standardById("std-WALLPAPER_ROLL_BASE")).toMatchObject({trade:"wallpaper",unit:"롤",sourceCode:"WALLPAPER_ROLL_BASE"});
+  expect(STANDARD_ITEMS).toHaveLength(108);
   expect(["WOOD_MACHINE_DAY", "ELEC_BED_WALL_LIGHT", "BATH_FAN_NORMAL", "BATH_HUGENT_MACHINE", "BATH_HUGENT_INSTALL_EXTRA", "LIGHT_LINE_CABINET"].map(c => standardById(`std-${c}`).unit)).toEqual(["품", "식", "칸", "칸", "칸", "통"]);
 });
 test.each(["PERMIT_CONSTRUCTION", "PERMIT_CONSENT"])("%s is site wide; old space assignment is retained", code => {
@@ -68,6 +69,7 @@ test.each([
   ["TILE_AREA", "TILE_LABOR_HELPER", "비욕실"], ["TILE_AREA", "BATH_PORCELAIN_TILE_MATERIAL", "비욕실"],
   ["DEMO_BATHROOM_WATERPROOF", "BATH_PORCELAIN_TILE_MATERIAL", "욕실"], ["BATH_GLASS_BOOTH", "BATH_GLASS_PARTITION", "유리"],
   ["FLOORING_SHEET_18T", "FLOORING_WOOD_STANDARD", "바닥"], ["WALLPAPER_ROLL_BESTI", "WALLPAPER_ROLL_DIAMANT", "도배"],
+  ["WALLPAPER_ROLL_BASE", "WALLPAPER_ROLL_BESTI", "도배"],
 ])("review %s + %s is advisory, scope-aware and non-mutating", (a, b, label) => {
   const items = [row(a, { spaceId: "space-1" }), row(b, { spaceId: "space-1" })], before = structuredClone(items);
   const notices = reviewDetailedItems(items); expect(notices).toHaveLength(1); expect(notices[0].message).toContain(label); expect(notices[0].scopeKnown).toBe(false);

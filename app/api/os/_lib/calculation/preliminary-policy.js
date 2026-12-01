@@ -1,6 +1,7 @@
 import { COST_ITEM_DEFINITIONS } from '../../../../../public/os-app/src/cost-item-definitions.js';
 import { ESTIMATE_INPUT_SCHEMA } from './estimate-inputs.js';
 import { BATHROOM_TILE_MATERIAL_PRICES, BATHROOM_TILE_COVERAGES, withBathroomTileMaterialPolicy } from './bathroom-tile-materials.js';
+import { finishMaterialRates, WALLPAPER_BASE_COST_CODE } from './rates/finish.js';
 
 export class PreliminaryPolicyError extends Error {}
 const number = value => ({ value });
@@ -98,7 +99,7 @@ const tileCoverages=new Set(BATHROOM_TILE_COVERAGES.map(([key])=>key));
 export function policyCatalog() { return {prices:[...fields.values()].map(f=>({...f,...(f.key==='LIGHT_T3_CABINET'?{alsoTrades:['목공']}: {})})),parameters:PARAMETERS.map(p=>({...p,...(['finishHeight','finishWaste'].includes(p.key)?{alsoTrades:['필름']}: {})})),rules:RULES,operators:OPERATORS}; }
 export function defaultPolicy(rateDefaults={},masters=[]) {
   const byCode=new Map(masters.map(m=>[m.item_code,m]));
-  const prices=Object.fromEntries([...fields].map(([key,f])=>[key,byCode.has(key)?Number(byCode.get(key).cost_price):f.inputId?rateDefaults[f.inputId]??null:f.value]));
+  const prices=Object.fromEntries([...fields].map(([key,f])=>[key,byCode.has(key)?Number(byCode.get(key).cost_price):f.inputId?rateDefaults[f.inputId]??(key===WALLPAPER_BASE_COST_CODE?finishMaterialRates.wallpaperBase:null):f.value]));
   prices.BATH_MASONRY_LABOR=prices.TILE_LABOR_WORKER;
   return {schema:1,prices,parameters:Object.fromEntries(PARAMETERS.map(p=>[p.key,p.value])),rules:Object.fromEntries(RULES.map(r=>[r.key,structuredClone(r.formula)]))};
 }
@@ -124,6 +125,9 @@ export function validatePolicy(config) {
   if(!config||config.schema!==1||Object.keys(config).sort().join(',')!=='parameters,prices,rules,schema'||JSON.stringify(config).length>150000)fail('산정 기준 형식을 확인해 주세요.');
   for(const area of ['prices','parameters'])if(!config[area]||typeof config[area]!=='object'||Array.isArray(config[area]))fail('산정 기준 형식을 확인해 주세요.');
   config=withBathroomTileMaterialPolicy(config);
+  if(!Object.hasOwn(config.prices,WALLPAPER_BASE_COST_CODE)){
+    config.prices[WALLPAPER_BASE_COST_CODE]=finishMaterialRates.wallpaperBase;
+  }
   for(const[key,list]of[['prices',[...fields.keys()]],['parameters',PARAMETERS.map(p=>p.key)],['rules',RULES.map(r=>r.key)]]){
     const value=config[key];if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!==[...list].sort().join(','))fail('산정 기준 항목이 누락되었거나 추가되었습니다.');
   }
@@ -148,7 +152,7 @@ export function applyPolicySettings(context,policy) {
     const path=field.path.split('.'),last=path.pop();path.reduce((v,k)=>v[k],context)[last]=value;
   }
 }
-export function policyRateValues(policy) { return Object.fromEntries(COST_ITEM_DEFINITIONS.filter(d=>policy?.prices[d.itemCode]!==null).map(d=>[d.inputId,policy.prices[d.itemCode]])); }
+export function policyRateValues(policy) { return Object.fromEntries(COST_ITEM_DEFINITIONS.filter(d=>policy?.prices[d.itemCode]!=null).map(d=>[d.inputId,policy.prices[d.itemCode]])); }
 export function policyScenario(inputs) {
   const output={};for(const[id,value]of Object.entries(inputs||{})){if(!Object.hasOwn(ESTIMATE_INPUT_SCHEMA,id))fail('시험 계산 입력을 확인해 주세요.');output[id]=value;}return output;
 }

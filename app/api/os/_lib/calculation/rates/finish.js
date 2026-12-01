@@ -1,5 +1,8 @@
+export const WALLPAPER_BASE_COST_CODE = "WALLPAPER_ROLL_BASE";
+
 export const finishMaterialRates = {
   wallpaperMaterialPerPyeong: 10000,
+  wallpaperBase: 31000,
   wallpaperBesti: 45000,
   wallpaperDiamant: 60000,
   wallpaperFortis: 90000,

@@ -20,7 +20,7 @@ export function mountWorkPanel({ host, editor, reference, sourceId, standards, d
   const staged = structuredClone(prior || newWorkState(reference, sourceId, editor).tasks.find(t => t.id === definition.id));
   const evidenceKeys = [...new Set([...definition.inputs, ...(definition.trade === "carpentry" ? ["carpentryCurtainBoxUnits", "carpentryArtwallM"].filter(k=>Number(reference.inputs?.[k])>0) : [])])];
   const evidenceLabel = k => ({carpentryCurtainBoxUnits:"커튼박스(개소)",carpentryArtwallM:"아트월 길이(mm)",filmPreset:"필름 시공 기준"})[k] || evidenceNames[k] || "원본 선택 정보";
-  const evidenceValue = k => ({value:"AND실속(대림급)",standard:"AND표준",premium:"AND고급",diamant:"디아망",besti:"베스띠",fortis:"디아망 포티스",p20:"20평대",p30:"30평대",p40:"40평대",p50:"50평 이상",true:"선택",false:"미선택"})[String(reference.inputs?.[k])] ?? reference.inputs?.[k] ?? "미기록";
+  const evidenceValue = k => ({value:"AND실속(대림급)",standard:"AND표준",premium:"AND고급",base:"베이스",diamant:"디아망",besti:"베스띠",fortis:"디아망 포티스",p20:"20평대",p30:"30평대",p40:"40평대",p50:"50평 이상",true:"선택",false:"미선택"})[String(reference.inputs?.[k])] ?? reference.inputs?.[k] ?? "미기록";
   const selected = new Set(staged.itemIds), rows = editor.items.filter(i => i.trade === definition.trade || selected.has(i.id)).map(i => structuredClone(i));
   const choices = new Map();
   const opt = (values, selected) => values.map(([v,n]) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(n)}</option>`).join("");

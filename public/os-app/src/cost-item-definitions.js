@@ -90,6 +90,7 @@ export const COST_ITEM_DEFINITIONS = [
   ["rateCarpentryMdfSheet", "WOOD_MDF_SHEET", "목공", "자재", "MDF 1장", "장"],
   ["rateCarpentryPlywoodSheet", "WOOD_PLYWOOD_SHEET", "목공", "자재", "합판 1장", "장"],
   ["rateCarpentryStudBundle", "WOOD_STUD_BUNDLE", "목공", "자재", "다루끼 1묶음", "묶음"],
+  ["rateWallpaperBase", "WALLPAPER_ROLL_BASE", "도배", "자재", "도배지 베이스 1롤", "롤"],
 ].map(([inputId, itemCode, category, subcategory, itemName, unit], index) => ({
   inputId,
   itemCode,

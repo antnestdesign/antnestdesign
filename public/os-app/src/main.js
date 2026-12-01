@@ -309,6 +309,7 @@ const ids = [
   "rateBathroomGlassPartition",
   "rateWallpaperWorkerDay",
   "rateWallpaperBesti",
+  "rateWallpaperBase",
   "rateWallpaperDiamant",
   "rateWallpaperFortis",
   "rateWallpaperMaterialPerPyeong",

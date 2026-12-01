@@ -6,6 +6,7 @@ export function wallpaperMaterialDetail(state, rates) {
 
 export function wallpaperGradeOption(grade, rates, prefix = "") {
   return {
+    base: { item: `${prefix}도배지(베이스)`, unitPrice: rates.wallpaperBase },
     besti: { item: `${prefix}도배지(베스띠급)`, unitPrice: rates.wallpaperBesti },
     diamant: { item: `${prefix}도배지(디아망급)`, unitPrice: rates.wallpaperDiamant },
     fortis: { item: `${prefix}도배지(디아망 포티스급)`, unitPrice: rates.wallpaperFortis },

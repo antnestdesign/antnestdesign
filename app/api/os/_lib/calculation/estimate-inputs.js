@@ -657,6 +657,7 @@ export const ESTIMATE_INPUT_SCHEMA = {
     "type": "select-one",
     "value": "diamant",
     "choices": [
+      "base",
       "besti",
       "diamant",
       "fortis"
@@ -671,6 +672,7 @@ export const ESTIMATE_INPUT_SCHEMA = {
     "type": "select-one",
     "value": "besti",
     "choices": [
+      "base",
       "besti",
       "diamant",
       "fortis"

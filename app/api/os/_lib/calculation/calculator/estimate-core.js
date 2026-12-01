@@ -360,6 +360,10 @@ const customerItemNames = {
   "다루끼": "각재",
   "도배 인건비": "도배 시공",
   "도배지(베스띠급)": "벽지(AND표준 베스띠급)",
+  "도배지(베이스)": "벽지(베이스)",
+  "공용부 도배지(베이스)": "공용부 벽지(베이스)",
+  "각방 도배지(베이스)": "각방 벽지(베이스)",
+  "별도 벽지 방 도배지(베이스)": "별도 벽지 방 벽지(베이스)",
   "도배지(디아망급)": "벽지(AND표준 디아망급)",
   "도배지(디아망 포티스급)": "벽지(AND표준 디아망 포티스급)",
   "공용부 도배지(베스띠급)": "공용부 벽지(베스띠급)",
@@ -1633,6 +1637,7 @@ function updateRatesFromAdmin() {
   rates.bathroom.glassPartition = rateValue("rateBathroomGlassPartition", rates.bathroom.glassPartition);
   rates.finish.wallpaperWorkerDay = rateValue("rateWallpaperWorkerDay", rates.finish.wallpaperWorkerDay);
   rates.finishMaterial.wallpaperBesti = rateValue("rateWallpaperBesti", rates.finishMaterial.wallpaperBesti);
+  rates.finishMaterial.wallpaperBase = rateValue("rateWallpaperBase", rates.finishMaterial.wallpaperBase);
   rates.finishMaterial.wallpaperDiamant = rateValue("rateWallpaperDiamant", rates.finishMaterial.wallpaperDiamant);
   rates.finishMaterial.wallpaperFortis = rateValue("rateWallpaperFortis", rates.finishMaterial.wallpaperFortis);
   rates.finishMaterial.wallpaperMaterialPerPyeong = rateValue("rateWallpaperMaterialPerPyeong", rates.finishMaterial.wallpaperMaterialPerPyeong);

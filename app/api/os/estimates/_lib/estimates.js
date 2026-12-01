@@ -9,6 +9,7 @@ import { parseSiteCostConfig, describeSiteRows, SiteCostValidationError } from "
 import { publishedPreliminaryPolicy } from '../../_lib/calculation/preliminary-policy-store.js';
 import { withBathroomTileMaterialPolicy } from '../../_lib/calculation/bathroom-tile-materials.js';
 import { PreliminaryPolicyError,policyRateValues } from '../../_lib/calculation/preliminary-policy.js';
+import { WALLPAPER_BASE_COST_CODE } from '../../_lib/calculation/rates/finish.js';
 import { baseEstimate, appendEstimateItems } from '../../estimate-items/_lib/preliminary';
 import { ItemDefinitionError, publicItemState } from '../../estimate-items/_lib/model.js';
 import { wallCoveringMeasurementsMissing, wallCoveringProductMissing, wallCoveringWork } from '../../estimate-items/_lib/wall-coverings';
@@ -305,7 +306,10 @@ function finishEstimateCalculation(snapshot, issues) {
   return { ...snapshot, incompleteItems: issues };
 }
 
-async function trustedCostContext(existing,applyCurrent=false) {
+const usesWallpaperBase=inputs=>inputs.sectionWallpaperEnabled&&
+  [inputs.wallpaperPublicMaterialGrade,inputs.wallpaperRoomMaterialGrade].includes('base');
+
+async function trustedCostContext(existing,applyCurrent=false,includeWallpaperBase=false) {
   const rows = await supabaseFetch("/rest/v1/cost_items?select=item_code,category,item_name,unit,cost_price,default_margin_rate,is_active,updated_at&order=sort_order.asc");
   if (!rows.length) throw new ApiError(409, "운영 원가를 불러올 수 없어 견적을 계산하지 않았습니다.");
   const published = new Map(rows.map((row) => [row.item_code, row]));
@@ -315,6 +319,13 @@ async function trustedCostContext(existing,applyCurrent=false) {
     preliminaryPolicy={...preliminaryPolicy,config:withBathroomTileMaterialPolicy(preliminaryPolicy.config,existing.estimate_data.costSnapshot?.preliminaryPolicy?.config??null)};
   }
   const saved = new Map((oldSnapshot?.items || []).map((item) => [item.itemCode, item]));
+  const newWallpaperBase=includeWallpaperBase&&!saved.has(WALLPAPER_BASE_COST_CODE)?published.get(WALLPAPER_BASE_COST_CODE):null;
+  if(newWallpaperBase&&preliminaryPolicy&&!Object.hasOwn(preliminaryPolicy.config.prices,WALLPAPER_BASE_COST_CODE)){
+    const {config}=preliminaryPolicy;
+    preliminaryPolicy={...preliminaryPolicy,config:{...config,prices:{
+      ...config.prices,[WALLPAPER_BASE_COST_CODE]:amount(newWallpaperBase.cost_price),
+    }}};
+  }
   const rateValues = {};
   for (const definition of COST_ITEM_DEFINITIONS) {
     const old = saved.get(definition.itemCode);
@@ -333,10 +344,15 @@ async function trustedCostContext(existing,applyCurrent=false) {
     const selected = old?.isActive===false?null:old || (current?.is_active === false ? null : current);
     if (selected && Number.isFinite(Number(old ? old.costPrice : selected.cost_price)) && (old ? old.costPrice : selected.cost_price) != null) carpentryPrices[definition.itemCode] = { price: preliminaryPolicy?.config.prices[definition.itemCode]??Number(old ? old.costPrice : selected.cost_price), source: old ? "저장 당시 원가" : "표준 원가 DB", standardPrice: current?.cost_price ?? null };
   }
-  return { rateValues, carpentryPrices, preliminaryPolicy,snapshot: oldSnapshot?.items?.length ? clone(oldSnapshot) : {
+  const snapshot=oldSnapshot?.items?.length?clone(oldSnapshot):{
     capturedAt: new Date().toISOString(), source: "supabase_cost_items", items,...(preliminaryPolicy?{preliminaryPolicy}:{}),
     costDbUpdatedAt: items.map((item) => item.updatedAt).filter(Boolean).sort().at(-1) || null,
-  } };
+  };
+  if(oldSnapshot?.items?.length&&newWallpaperBase){
+    snapshot.items.push(items.find(item=>item.itemCode===WALLPAPER_BASE_COST_CODE));
+    if(preliminaryPolicy)snapshot.preliminaryPolicy=preliminaryPolicy;
+  }
+  return {rateValues,carpentryPrices,preliminaryPolicy,snapshot};
 }
 
 export function privateEstimateDefaults() {
@@ -365,7 +381,7 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   const useStoredQuote=!applyCurrent&&!wallCarpentry.changed&&Array.isArray(old?.customerQuote?.groups)&&(!changed.length||changed.length===1&&changed[0]==='existingPipeCleaningEnabled');
   const { calculationInputs, issues } = estimateCalculationInputs(inputs,existing?(old||{}):null,{preview,preserveSnapshot:useStoredQuote});
   issues.push(...wallCarpentry.issues);
-  const costs=await trustedCostContext(existing,applyCurrent);
+  const costs=await trustedCostContext(existing,applyCurrent,usesWallpaperBase(inputs));
   const rateValues={...costs.rateValues};
   if(body.rateValues!==undefined){
     if(!body.rateValues||typeof body.rateValues!=='object'||Array.isArray(body.rateValues))throw new ApiError(400,'적용 원가를 확인해 주세요.');
@@ -435,7 +451,7 @@ export async function calculateStaffEstimate(validated, context, existing = null
     snapshot = createEstimateCalculation().applyExistingPipeCleaningAdjustment(oldData, inputs.existingPipeCleaningEnabled);
   } else {
     recalculated = true;
-    const costs = await trustedCostContext(existing);
+    const costs = await trustedCostContext(existing,false,usesWallpaperBase(inputs));
     const flooring = await resolveFlooring(inputs, oldData?.flooringCostSnapshot, {preview});
     issues.push(...(flooring.issues||[]).map(message=>({trade:"Flooring",message})));
     const core = createEstimateCalculation({ rateValues: costs.rateValues, carpentryPrices: costs.carpentryPrices,

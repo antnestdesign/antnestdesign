@@ -282,6 +282,7 @@ export const ESTIMATE_RATE_BINDINGS = [
   { inputId: "rateBathroomGlassPartition", target: "rates", path: ["bathroom", "glassPartition"] },
   { inputId: "rateWallpaperWorkerDay", target: "rates", path: ["finish", "wallpaperWorkerDay"] },
   { inputId: "rateWallpaperBesti", target: "rates", path: ["finishMaterial", "wallpaperBesti"] },
+  { inputId: "rateWallpaperBase", target: "rates", path: ["finishMaterial", "wallpaperBase"] },
   { inputId: "rateWallpaperDiamant", target: "rates", path: ["finishMaterial", "wallpaperDiamant"] },
   { inputId: "rateWallpaperFortis", target: "rates", path: ["finishMaterial", "wallpaperFortis"] },
   { inputId: "rateWallpaperMaterialPerPyeong", target: "rates", path: ["finishMaterial", "wallpaperMaterialPerPyeong"] },
