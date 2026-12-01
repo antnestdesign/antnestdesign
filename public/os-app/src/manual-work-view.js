@@ -13,7 +13,8 @@ export function mountManualWorkView({document,panels,canEdit,canViewCost=canEdit
       if(!host){
         host=document.createElement('section');host.className='manual-works';host.dataset.manualWorks=trade;
         const lastTradeInput=panel.querySelector(':scope > [data-last-trade-input]');
-        panel.insertBefore(host,lastTradeInput?.nextElementSibling??null);
+        const anchor=lastTradeInput&&(panel.querySelector(':scope > [data-item-quote]')??lastTradeInput);
+        panel.insertBefore(host,anchor?.nextElementSibling??null);
       }
       const own=rows.filter(r=>r.trade===trade),draft=drafts.get(trade),write=writable(),privateView=canViewCost();
       host.hidden=!own.length&&!write;

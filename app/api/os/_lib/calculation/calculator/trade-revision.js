@@ -1,5 +1,5 @@
 import { wallpaperGradeOption } from "./finish.js";
-import { cabinetCountertopDimensions, dryVanityCountertopDimensions, furnitureDoorsSelected } from "../../../../../../public/os-app/src/trade-revision-inputs.js";
+import { cabinetCountertopDimensions, DRY_VANITY_CABINET_LABELS, dryVanityCountertopDimensions, furnitureDoorsSelected } from "../../../../../../public/os-app/src/trade-revision-inputs.js";
 import { countertopProductLabel, khanstonePrice } from "./khanstone-rates.js";
 
 export const counterRates={ceramic:500000,khanstone:400000,himacs:210000};
@@ -102,8 +102,8 @@ export function revisedTradeDetails(state,rates,{jaRounded,mmText,counterMinimum
   }
   if(v.film&&state.filmEnabled)add("film","필름 인건비",filmLabor(v),"품",rates.finish.filmWorkerDay);
   if(!legacy&&state.bathroomEnabled&&v.dryVanityEnabled&&v.dryVanityLengthMm>0){
-    const foam=v.dryVanityCabinetType==="foam";
-    add("bathroom",foam?"건식세면대 발포 하부장":"건식세면대 일반 가구장",jaRounded(v.dryVanityLengthMm),"자",foam?310000:rates.lowerPerJa,
+    const psCabinet=v.dryVanityCabinetType==="foam";
+    add("bathroom",`건식세면대 ${DRY_VANITY_CABINET_LABELS[psCabinet?"foam":"standard"]}`,jaRounded(v.dryVanityLengthMm),"자",psCabinet?310000:rates.lowerPerJa,
       undefined,mmText(v.dryVanityLengthMm));
     if(v.dryVanityCountertop==="epPanel"){
       add("bathroom","건식세면대 상판(EP판)",Math.max(counterMinimumM,v.dryVanityLengthMm/1000),"m",

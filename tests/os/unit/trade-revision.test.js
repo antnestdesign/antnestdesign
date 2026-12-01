@@ -227,13 +227,13 @@ test("a legacy homebar without saved slab dimensions uses its lower cabinet span
   expect(top(run({...inputs,homebarEnabled:false}))).toBeUndefined();
 });
 
-test("bathroom dry vanity uses kitchen cabinet rates or the independent foam price",()=>{
+test("bathroom dry vanity uses kitchen cabinet rates or the independent PS price",()=>{
   const inputs={sectionBathroomEnabled:true,dryVanityEnabled:true,dryVanityLengthMm:"900",dryVanityCountertop:"himacs"};
   const r=run(inputs,{rateValues:{rateLowerPerJa:220000}});
   expect(detail(r,"건식세면대 일반 가구장")).toMatchObject({quantity:"3자",unitPrice:220000,cost:660000,group:"bathroom"});
   expect(r.details.find(d=>d.item.startsWith("건식세면대 상판"))).toMatchObject({cost:189000,input:"900mm × 700mm"});
   const foam=run({...inputs,dryVanityCabinetType:"foam",dryVanityCountertop:"khanstone",dryVanityCounterThickness:"20",dryVanityCounterCustomSize:true,dryVanityCounterWidthMm:"1000",dryVanityCounterDepthMm:"700"});
-  expect(detail(foam,"건식세면대 발포 하부장")).toMatchObject({quantity:"3자",unitPrice:310000,cost:930000,customerRevenue:1209000});
+  expect(detail(foam,"건식세면대 PS 하부장")).toMatchObject({quantity:"3자",unitPrice:310000,cost:930000,customerRevenue:1209000});
   expect(foam.details.find(d=>d.item.startsWith("건식세면대 상판"))).toMatchObject({cost:450000,item:expect.stringContaining("20T")});
   expect(run({...inputs,dryVanityEnabled:false}).details).toEqual([]);
   expect(run({...inputs,sectionBathroomEnabled:false}).details).toEqual([]);

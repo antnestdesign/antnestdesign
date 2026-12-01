@@ -7,6 +7,7 @@ const thickness=select("12",["12","20"]);
 const khanstoneProduct=select("",["",...Object.keys(KHANSTONE_PRODUCTS)]);
 export const COUNTERTOP_DEFAULT_DEPTH_MM = 700;
 export const COUNTERTOP_LIFTING_NOTICE = "양중비용 별도";
+export const DRY_VANITY_CABINET_LABELS = { standard: "일반 가구장", foam: "PS 하부장" };
 export const TRADE_REVISION_INPUTS={
   tradeFormulaVersion:select("v2",["legacy","v2"]),
   demolitionMode:select("full",["full","partial"]),

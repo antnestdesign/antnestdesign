@@ -1,4 +1,4 @@
-import { COUNTERTOP_DEFAULT_DEPTH_MM, TRADE_REVISION_INPUTS, furnitureDoorsSelected, tallRiceCabinetSelected } from "./trade-revision-inputs.js";
+import { COUNTERTOP_DEFAULT_DEPTH_MM, DRY_VANITY_CABINET_LABELS, TRADE_REVISION_INPUTS, furnitureDoorsSelected, tallRiceCabinetSelected } from "./trade-revision-inputs.js";
 import { KHANSTONE_PRODUCTS, KHANSTONE_SELECTION_FIELDS } from "./khanstone-products.js";
 
 const groups={
@@ -222,7 +222,7 @@ function mountCabinetCountertopInputs(document,get){
   const dryWidth=input("dryVanityCounterWidthMm","number"),dryDepth=input("dryVanityCounterDepthMm","number");
   const dryWidthLabel=label("상판 길이 (mm)",dryWidth),dryDepthLabel=label("상판 깊이 (mm)",dryDepth);
   const dryFields=document.createElement("div");dryFields.className="control-grid compact-row-grid";
-  dryFields.append(label("하부장 종류",select("dryVanityCabinetType",{standard:"일반 가구장",foam:"발포 하부장"})),
+  dryFields.append(label("하부장 종류",select("dryVanityCabinetType",DRY_VANITY_CABINET_LABELS)),
     label("하부장 길이 (mm)",dryLength),label("상판 소재",dryMaterial),dryThicknessLabel,dryCustomLabel,dryWidthLabel,dryDepthLabel);
   dry.append(check("건식세면대",dryEnabled,"check-title"),dryFields);
   dry.dataset.lastTradeInput="";
