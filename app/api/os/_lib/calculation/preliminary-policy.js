@@ -2,6 +2,7 @@ import { COST_ITEM_DEFINITIONS } from '../../../../../public/os-app/src/cost-ite
 import { ESTIMATE_INPUT_SCHEMA } from './estimate-inputs.js';
 import { BATHROOM_TILE_MATERIAL_PRICES, BATHROOM_TILE_COVERAGES, withBathroomTileMaterialPolicy } from './bathroom-tile-materials.js';
 import { finishMaterialRates, WALLPAPER_BASE_COST_CODE } from './rates/finish.js';
+import { MANAGED_TRADE_PRICES, withManagedTradePrices } from './managed-trade-prices.js';
 
 export class PreliminaryPolicyError extends Error {}
 const number = value => ({ value });
@@ -93,7 +94,7 @@ const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof v
 export const policyRuleChanged=(policy,key)=>Boolean(policy&&JSON.stringify(canonical(policy.rules[key]))!==JSON.stringify(canonical(RULES.find(r=>r.key===key)?.formula)));
 export const OPERATORS={add:'더하기',subtract:'빼기',multiply:'곱하기',divide:'나누기',ceil:'올림',floor:'내림',round:'반올림',min:'작은 값',max:'큰 값',if:'조건 선택',gt:'초과',gte:'이상'};
 const unary=new Set(['ceil','floor','round']);
-const fields=new Map([...COST_ITEM_DEFINITIONS.map(d=>[d.itemCode,{key:d.itemCode,label:d.itemName,trade:trade(d.category),unit:d.unit,inputId:d.inputId,source:'기존 원가 DB'}]),...EXTRA_PRICES.map(p=>[p.key,{...p,source:'가견적 추가 기준'}])]);
+const fields=new Map([...COST_ITEM_DEFINITIONS.map(d=>[d.itemCode,{key:d.itemCode,label:d.itemName,trade:trade(d.category),unit:d.unit,inputId:d.inputId,source:'기존 원가 DB'}]),...[...EXTRA_PRICES,...MANAGED_TRADE_PRICES].map(p=>[p.key,{...p,source:'견적 추가 기준'}])]);
 const positiveParameters=new Set(['wallpaperRollArea','filmRollArea','boardWidth','boardHeight','studSpacing','studLength','studBundleCount']);
 const tileCoverages=new Set(BATHROOM_TILE_COVERAGES.map(([key])=>key));
 export function policyCatalog() { return {prices:[...fields.values()].map(f=>({...f,...(f.key==='LIGHT_T3_CABINET'?{alsoTrades:['목공']}: {})})),parameters:PARAMETERS.map(p=>({...p,...(['finishHeight','finishWaste'].includes(p.key)?{alsoTrades:['필름']}: {})})),rules:RULES,operators:OPERATORS}; }
@@ -124,14 +125,18 @@ export function evaluateExpression(node,vars) {
 export function validatePolicy(config) {
   if(!config||config.schema!==1||Object.keys(config).sort().join(',')!=='parameters,prices,rules,schema'||JSON.stringify(config).length>150000)fail('산정 기준 형식을 확인해 주세요.');
   for(const area of ['prices','parameters'])if(!config[area]||typeof config[area]!=='object'||Array.isArray(config[area]))fail('산정 기준 형식을 확인해 주세요.');
-  config=withBathroomTileMaterialPolicy(config);
+  config=withManagedTradePrices(withBathroomTileMaterialPolicy(config));
   if(!Object.hasOwn(config.prices,WALLPAPER_BASE_COST_CODE)){
     config.prices[WALLPAPER_BASE_COST_CODE]=finishMaterialRates.wallpaperBase;
   }
   for(const[key,list]of[['prices',[...fields.keys()]],['parameters',PARAMETERS.map(p=>p.key)],['rules',RULES.map(r=>r.key)]]){
     const value=config[key];if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!==[...list].sort().join(','))fail('산정 기준 항목이 누락되었거나 추가되었습니다.');
   }
-  for(const value of Object.values(config.prices))if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1e9)fail('게시 기준의 단가를 입력해 주세요. 0원과 미등록은 구분합니다.');
+  for(const [key,value] of Object.entries(config.prices)){
+    if(value===null&&fields.get(key)?.nullable)continue;
+    if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1e9)fail('게시 기준의 단가를 입력해 주세요. 0원과 미등록은 구분합니다.');
+    if(fields.get(key)?.integer&&!Number.isSafeInteger(value))fail('벽장재 단가는 원 단위 정수로 입력해 주세요.');
+  }
   for(const p of PARAMETERS){const v=config.parameters[p.key];if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e7||(positiveParameters.has(p.key)&&v<=0)||(tileCoverages.has(p.key)&&(v<0.001||v>1000||Number(v.toFixed(3))!==v)))fail(`${p.label}의 허용 범위를 확인해 주세요.`);}
   for(const r of RULES){validateExpression(config.rules[r.key],new Set(Object.keys(r.variables)));for(const sample of[0,1,30,10000]){const v=evaluateExpression(config.rules[r.key],Object.fromEntries(Object.keys(r.variables).map(k=>[k,/Area|Length|spacing|Height|height|roll/.test(k)?Math.max(1,sample):sample])));if(v<0)fail(`${r.label}의 수량은 음수일 수 없습니다.`);}}
   // Equipment and worker quantities must have the same rule, not just the same sample result.

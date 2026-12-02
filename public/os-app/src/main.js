@@ -3408,7 +3408,7 @@ siteCostView = mountSiteCostView({ document, canView: canViewSystem, canStandard
   changed:()=>handleEstimateInputChanged(), openStandard:async category=>{expandedSystemCostCategory=category;costItemFilters.keyword="";costItemFilters.subcategory="";preliminaryPolicyView?.selectTrade(category);activateTab("system");await refreshSystemManagement();} });
 preliminaryPolicyView=mountPreliminaryPolicyView({document,request:requestPreliminaryPolicy,canView:canViewSystem,
   getInputs:()=>Object.fromEntries(Object.entries(collectInputValues()).filter(([id])=>Object.hasOwn(ESTIMATE_INPUT_SCHEMA,id))),
-  onPublished:async()=>{await loadRateSettings();serverCalculation=null;calculationGeneration++;} });
+  onPublished:async()=>{await loadRateSettings();serverCalculation=null;calculationGeneration++;await itemBuilderView?.refreshCatalog().catch(()=>{});} });
 itemBuilderView=mountEstimateItemBuilder({document,request:requestEstimateItems,role:()=>currentProfile?.role,
   changed:()=>handleEstimateInputChanged()});
 

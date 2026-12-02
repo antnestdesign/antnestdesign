@@ -1,10 +1,10 @@
 import { ApiError, type UserContext } from '../../_lib/server';
 import { createEstimateCalculation } from '../../_lib/calculation/calculator/estimate-core.js';
 import { evaluateItem, itemCatalog, priceUnits, object } from './model.js';
-import { assertBuilderActor, builderMode, itemId, requireBuilder, versionForAdoption } from './service';
+import { assertBuilderActor, builderMode, currentWallCoverings, itemId, requireBuilder, versionForAdoption } from './service';
 import { isDeepStrictEqual } from 'node:util';
 import { normalizeManualWorks, publicManualWork, manualWorkInput, manualWorkAmount, manualWorkName } from '../../../../../public/os-app/src/manual-work.js';
-import { wallCoveringMeasurements, wallCoveringMeasurementsMissing, wallCoveringProductMissing } from './wall-coverings';
+import { isWallCoveringVersion, wallCoveringMeasurements, wallCoveringMeasurementsMissing, wallCoveringProductMissing } from './wall-coverings';
 import { WALL_COVERING_UNSELECTED } from '../../../../../public/os-app/src/wall-covering-inputs.js';
 
 const labels:Record<string,string>={demolition:'철거',electrical:'전기/조명',bathroom:'욕실',wallpaper:'도배',film:'필름',flooring:'바닥',carpentry:'목공',furniture:'가구',finish:'기타'};
@@ -57,13 +57,15 @@ export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,or
   if(normalized.length+manualWorks.length>100)throw new ApiError(400,'추가 공사는 합계 100개까지 사용할 수 있습니다.');
   for(const row of manualWorks){if(ids.has(row.id))throw new ApiError(400,'추가 공사 식별자가 중복됐습니다.');ids.add(row.id);}
   const privateRows:Array<Selection&{version:Version}>=[],publicRows:PublicRow[]=[],details:Detail[]=[],core=createEstimateCalculation();
+  let wallCatalog:Awaited<ReturnType<typeof currentWallCoverings>>|undefined;
   for(const s of normalized){
     if(s.versionId===WALL_COVERING_UNSELECTED){
       if(preview)continue;
       throw new ApiError(400,wallCoveringProductMissing);
     }
     const old=previous?.privateRows.find(r=>r.id===s.id&&r.versionId===s.versionId);
-    const row=old?.version||await versionForAdoption(s.versionId);
+    if(!old&&!wallCatalog&&isWallCoveringVersion(s.versionId))wallCatalog=await currentWallCoverings();
+    const row=old?.version||await versionForAdoption(s.versionId,wallCatalog);
     const wall=row.catalog_group==='wallCovering',d=row.frozen.definition;
     const margin=Number(snapshot.inputs.targetMargin||30)/100;
     const units=priceUnits(row.frozen,margin);if(units.preliminaryUnit===null)throw new ApiError(409,`${d.name}: 판매가격 미설정입니다. 관리자에게 확인해 주세요.`);

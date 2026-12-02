@@ -10,7 +10,7 @@ import { referenceStandards } from '../../../app/api/os/estimate-items/_lib/deta
 import { wallCoveringVersions } from '../../../app/api/os/estimate-items/_lib/wall-coverings';
 import { calculatePrivilegedEstimate, calculateStaffEstimate, estimateRowPayload, validateStaffBody } from '../../../app/api/os/estimates/_lib/estimates';
 
-const db=vi.hoisted(()=>({role:'staff',saved:null}));
+const db=vi.hoisted(()=>({role:'staff',saved:null,policies:[]}));
 
 vi.mock('../../../app/api/os/_lib/server', () => ({
   ApiError: class extends Error {
@@ -19,6 +19,8 @@ vi.mock('../../../app/api/os/_lib/server', () => ({
   supabaseFetch: async path => {
     if(path.startsWith('/rest/v1/profiles?'))return [{role:db.role,is_active:true,must_change_password:false}];
     if(path.startsWith('/rest/v1/estimates?'))return db.saved?[db.saved]:[];
+    if(path.includes('select=policy:preliminary_policy_versions'))return [{policy:db.policies.at(-1)||null}];
+    if(path.startsWith('/rest/v1/preliminary_policy_versions?version=in.'))return db.policies.filter(p=>path.split('version=in.(')[1].split(')')[0].split(',').includes(String(p.version)));
     if(path.startsWith('/rest/v1/cost_items?'))return [
       {item_code:'WOOD_LABOR_WORKER',cost_price:300000,is_active:true},
       {item_code:'WOOD_MACHINE_DAY',cost_price:150000,is_active:true},
@@ -27,7 +29,7 @@ vi.mock('../../../app/api/os/_lib/server', () => ({
   },
 }));
 
-afterEach(() => {vi.unstubAllEnvs();db.role='staff';db.saved=null;});
+afterEach(() => {vi.unstubAllEnvs();db.role='staff';db.saved=null;db.policies=[];});
 
 test('registers the November prices without guessing missing prices or over-ordering on exact boundaries', () => {
   expect(wallCoveringVersions).toHaveLength(17);
@@ -63,6 +65,34 @@ test('calculates and freezes the carpentry item, preserving staff projection and
   const reopened = await appendEstimateItems(baseEstimate(previous).estimate_data,undefined,previous,user);
   expect(reopened.total).toBe(fresh.total);
   expect(reopened.itemBuilder.privateRows[0].version.frozen).toEqual(fresh.itemBuilder.privateRows[0].version.frozen);
+});
+
+test('new wall cover prices are available for new selections while prior prices and references stay frozen', async () => {
+  vi.stubEnv('AND_OS_ESTIMATE_ITEM_BUILDER_MODE','ON');
+  const user={authUser:{id:'42cd9c58-5929-4b54-9646-000000000000'},profile:{role:'staff'}};
+  const base={inputs:{targetMargin:'30'},total:0,costTotal:0,internalDetails:[],internalSummary:{},customerQuote:{total:0,groups:[]}};
+  const selection={id:'42cd9c58-5929-4b54-9646-000000000001',versionId:wallCoveringVersions[7].id,inputs:{length:2000,height:2400}};
+  const original=await appendEstimateItems(base,[selection],null,user);
+  expect(original).toMatchObject({costTotal:141600,total:184000});
+  db.policies.push({version:7,config:{prices:{WALL_COVER_08:81000,WALL_COVER_02:60000}}});
+  const catalog=await publishedItems();
+  expect(catalog).toHaveLength(17);
+  expect(catalog[7].id).not.toBe(selection.versionId);
+  expect(catalog[1].saleUnitPrice).toBe(80000);
+  expect(catalog[7]).not.toHaveProperty('costUnit');
+  await expect(appendEstimateItems(base,[selection],null,user)).rejects.toMatchObject({status:409});
+  const newSelection={...selection,versionId:catalog[7].id};
+  const updated=await appendEstimateItems(base,[newSelection],null,user);
+  expect(updated).toMatchObject({costTotal:162000,total:210000});
+  const before={estimate_data:original};
+  expect((await appendEstimateItems(baseEstimate(before).estimate_data,[selection],before,user)).total).toBe(original.total);
+
+  db.policies.push({version:8,config:{prices:{WALL_COVER_08:90000}}});
+  const refs=await referenceStandards([selection,newSelection],true);
+  expect(refs.map(row=>row.costUnit)).toEqual([70800,81000]);
+  expect((await publishedItems(true))[7].costUnit).toBe(90000);
+  const repriced={estimate_data:updated};
+  expect((await appendEstimateItems(baseEstimate(repriced).estimate_data,[newSelection],repriced,user)).total).toBe(updated.total);
 });
 
 test('adds zone widths once to the artwall labor and machinery basis without deriving material area',async()=>{
@@ -118,7 +148,7 @@ test('offers wall coverings immediately after wall and door carpentry, separatel
   document.body.innerHTML=readFileSync('public/os-app/index.html','utf8');
   const layout=mountPreliminaryEstimateView({document,getContext:()=>({}),onPrint:vi.fn()});
   try {
-    const catalog=await publishedItems();
+    let catalog=await publishedItems();
     const view=mountEstimateItemBuilder({document,request:async key=>key==='state'?{mode:'ON'}:catalog,role:()=>'staff',changed:vi.fn()});
     await view.loadCatalog();
     const wall=document.querySelector('[data-item-quote="wallCovering"]');
@@ -165,6 +195,15 @@ test('offers wall coverings immediately after wall and door carpentry, separatel
     set(restored[1].querySelector('[data-item-key="height"]'),1600);
     expect(restored[1].querySelector('[data-wall-covering-area]').textContent).toBe('3.2㎡');
     expect(view.selections()[1].inputs).toEqual({length:2000,height:1600});
+    const savedIds=view.selections().map(s=>s.versionId);
+    db.policies.push({version:1,config:{prices:{WALL_COVER_01:155000,WALL_COVER_09:125000}}});
+    catalog=await publishedItems();
+    await view.refreshCatalog();
+    const refreshed=[...wall.querySelectorAll('.item-quote-row select')];
+    expect(refreshed.map(select=>select.value)).toEqual(savedIds);
+    expect(refreshed.every(select=>select.selectedOptions[0].textContent.includes('이전 단가'))).toBe(true);
+    expect(view.selections()[1].inputs).toEqual({length:2000,height:1600});
+    expect(Array.from(refreshed[0].options).some(option=>option.value===catalog[8].id)).toBe(true);
   } finally {
     layout.destroy();
   }

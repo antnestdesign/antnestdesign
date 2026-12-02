@@ -2,11 +2,11 @@ import { NextRequest } from 'next/server';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {ApiError,errorResponse,getUserContext,json,readBearerToken,requireAdmin,requireServiceRoleKey,supabaseUserFetch,supabaseFetch} from '../_lib/server';
 import {defaultPolicy,policyCatalog,policyRateValues,policyScenario,PreliminaryPolicyError,validatePolicy} from '../_lib/calculation/preliminary-policy.js';
-import {withBathroomTileMaterialPolicy} from '../_lib/calculation/bathroom-tile-materials.js';
 import {createEstimateCalculation} from '../_lib/calculation/calculator/estimate-core.js';
 import {PRELIMINARY_POLICY_EXAMPLES} from '../_lib/calculation/preliminary-policy-examples.js';
 import {resolveFlooring} from '../_lib/flooring-store.js';
 import {FlooringInputError} from '../../../../public/os-app/src/flooring-inputs.js';
+import {MANAGED_TRADE_PRICES} from '../_lib/calculation/managed-trade-prices.js';
 type PolicyState={version:number;revision:number;draft:unknown;draft_master_hash:string|null;master_hash:string;masters:Array<{id:string;item_code:string;item_name:string;unit:string;cost_price:number;is_active:boolean}>;current:unknown;history:Array<{version:number;reason:string;published_at:string;published_by:string}>};
 
 async function state(request:NextRequest) {
@@ -17,7 +17,7 @@ async function state(request:NextRequest) {
   const config=structuredClone(data.current||defaultPolicy(core.policyDefaults(),data.masters));
   const policy=config as {prices:Record<string,number>};
   for(const row of data.masters as Array<{item_code:string,cost_price:number}>)if(Object.hasOwn(policy.prices,row.item_code))policy.prices[row.item_code]=Number(row.cost_price);
-  return {...data,current:validatePolicy(config),draft:data.draft?withBathroomTileMaterialPolicy(data.draft):null,catalog:policyCatalog(),can_edit:context.profile.role==='admin'};
+  return {...data,current:validatePolicy(config),draft:data.draft?validatePolicy(data.draft):null,catalog:policyCatalog(),can_edit:context.profile.role==='admin'};
 }
 function safeError(error:unknown) {
   if(error instanceof PreliminaryPolicyError||error instanceof FlooringInputError)return json({error:error.message},{status:400});
@@ -38,6 +38,19 @@ export async function POST(request:NextRequest) {
       const run=(config:ReturnType<typeof validatePolicy>)=>{const core=createEstimateCalculation({preliminaryPolicy:config,rateValues:policyRateValues(config),flooringRows:flooring.rows,carpentryPrices:Object.fromEntries(Object.entries(config.prices).filter(([code])=>code.startsWith('WOOD_')).map(([code,price])=>[code,{price,source:'시험 계산 기준'}]))}),r=core.calculate(core.readState(inputs)),groups=core.groupedCustomerItems(r.details,r.quoteLines);return {cost:r.directCost,total:groups.reduce((sum:number,g:{total:number})=>sum+g.total,0),details:r.details,groups};};
       const trial=(config:ReturnType<typeof validatePolicy>,scenario:Record<string,unknown>)=>{const core=createEstimateCalculation({preliminaryPolicy:config,carpentryPrices:Object.fromEntries(Object.entries(config.prices).filter(([code])=>code.startsWith('WOOD_')).map(([code,price])=>[code,{price,source:'시험 계산 기준'}]))}),r=core.calculate(core.readState(scenario)),groups=core.groupedCustomerItems(r.details,r.quoteLines);return {cost:r.directCost,total:groups.reduce((sum:number,g:{total:number})=>sum+g.total,0)};};
       const examples=PRELIMINARY_POLICY_EXAMPLES.map(s=>({label:s.label,trade:s.trade,before:trial(data.current,s.inputs),after:trial(next,s.inputs)}));
+      const core=createEstimateCalculation();
+      const oneBox=(cost:number)=>({cost,total:core.makeDetail({group:'carpentry',item:'벽장재',input:'시험 계산',quantity:'1박스',unitPrice:cost,cost,margin:.30,customerRevenue:undefined}).customerRevenue});
+      for(const field of MANAGED_TRADE_PRICES){
+        const before=data.current.prices[field.key],after=next.prices[field.key];
+        if(before==null||after==null||before===after)continue;
+        if(field.key.startsWith('WALL_COVER_'))examples.push({label:`${field.label} · 1박스`,trade:'목공',before:oneBox(before),after:oneBox(after)});
+        const stone=field.key.match(/^COUNTER_KS_(.+)_(12|20)$/);
+        if(stone){
+          const scenario={tradeFormulaVersion:'v2',sectionFurnitureEnabled:true,baseEnabled:true,baseCountertopEnabled:true,
+            lowerCabinetM:'1000',baseCountertop:'khanstone',baseKhanstoneProduct:stone[1].toLowerCase().replaceAll('_','-'),baseCounterThickness:stone[2]};
+          examples.push({label:field.label,trade:'가구',before:trial(data.current,scenario),after:trial(next,scenario)});
+        }
+      }
       return json({before:run(data.current),after:run(next),examples,changes:changes(data.current,next),preview_token:previewToken(actor.authUser.id,next,data.master_hash,data.revision,Date.now())});
     }
     if(!Number.isSafeInteger(body.revision)||body.revision<0)throw new ApiError(400,'개정번호를 확인해 주세요.');

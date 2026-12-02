@@ -15,6 +15,8 @@ const fields=d=>d.recipe.kind==='length'?[['length','길이','mm']]:d.recipe.kin
 
 export function mountEstimateItemBuilder({document,request,role,changed}) {
   let mode='OFF',catalog=[],selections=[],rows=[],data={items:[],versions:[]},masters=[],host=null,selected=null,config=null,dirty=false,busy=false,preview=null,trial={},notice='',commands=new Map(),generation=0;
+  let priorWallOptions=[];
+  const quoteItem=selection=>catalog.find(c=>c.id===selection.versionId)||rows.find(r=>r.id===selection.id&&r.versionId===selection.versionId)||priorWallOptions.find(c=>c.id===selection.versionId);
   const mayEdit=()=>role()==='admin'&&mode==='ON'&&!busy;
   const mayPrice=()=>['admin','manager'].includes(role())&&mode==='ON'&&!busy;
   const manual=mountManualWorkView({document,panels:sectionKeys,canEdit:mayPrice,canViewCost:()=>['admin','manager'].includes(role()),mode:()=>mode,changed});
@@ -98,7 +100,7 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
         panel.insertBefore(node,lastTradeInput?.nextElementSibling??null);
       }
       const belongs=item=>item?.trade===trade&&(item.catalogGroup==='wallCovering')===wall;
-      const own=selections.filter(s=>s.versionId===WALL_COVERING_UNSELECTED?wall:belongs(catalog.find(c=>c.id===s.versionId)||rows.find(r=>r.id===s.id)));
+      const own=selections.filter(s=>s.versionId===WALL_COVERING_UNSELECTED?wall:belongs(quoteItem(s)));
       const available=catalog.filter(belongs);
       const heading=wall?'벽장재':'추가 공사';
       const pickerLabel=`${trades[trade]} ${heading}`;
@@ -106,7 +108,7 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
       const productOptions=(selected='')=>available.map(c=>`<option value="${c.id}" ${c.id===selected?'selected':''} ${c.saleUnitPrice===null?'disabled':''}>${esc(c.name)}${wall?` · ${esc(c.spec)}`:''}${c.saleUnitPrice===null?' · 단가 미정':''}</option>`).join('');
       node.hidden=mode==='OFF'&&!own.length;
       const selectionRows=own.map((selection,index)=>{
-        const row=rows.find(r=>r.id===selection.id&&(!wall||r.versionId===selection.versionId)),entry=catalog.find(c=>c.id===selection.versionId)||row;
+        const row=rows.find(r=>r.id===selection.id&&(!wall||r.versionId===selection.versionId)),entry=quoteItem(selection);
         const fields=wall?WALL_COVERING_DIMENSIONS:Array.isArray(entry?.inputs)?entry.inputs:Object.keys(selection.inputs).map(key=>({key,label:'수량',unit:entry?.unit||''}));
         const title=esc(entry?.name||'저장 항목');
         const inputs=fields.map(field=>{
@@ -115,7 +117,7 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
         }).join('');
         const unselected=selection.versionId===WALL_COVERING_UNSELECTED;
         const savedOption=!unselected&&!available.some(c=>c.id===selection.versionId)
-          ?`<option selected value="${esc(selection.versionId)}">${title}</option>`:'';
+          ?`<option selected value="${esc(selection.versionId)}">${title}${wall?' · 이전 단가':''}</option>`:'';
         const zoneProduct=wall?`<label class="wall-covering-product">자재<select aria-label="벽장재 ${index+1} 자재" data-wall-covering-product="${selection.id}" ${mode==='ON'?'':'disabled'}>
           <option value="" disabled ${unselected?'selected':''}>자재 선택</option>${savedOption}${productOptions(selection.versionId)}</select></label>`:'';
         const area=wall?selection.inputs.quantity??wallCoveringArea(selection.inputs.length,selection.inputs.height):0;
@@ -182,8 +184,16 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
     manual.render();
   }
   return {
+    async refreshCatalog(){
+      if(mode==='OFF')return;
+      const epoch=generation,next=await request('catalog');
+      if(epoch!==generation)return;
+      const selected=new Set(selections.map(s=>s.versionId)),active=new Set(next.map(item=>item.id));
+      priorWallOptions=[...catalog,...priorWallOptions].filter(item=>item.catalogGroup==='wallCovering'&&selected.has(item.id)&&!active.has(item.id));
+      catalog=next;renderQuotes();
+    },
     async loadCatalog(){
-      const epoch=++generation;mode='OFF';catalog=[];masters=[];data={items:[],versions:[]};config=null;selected=null;dirty=false;busy=false;preview=null;
+      const epoch=++generation;mode='OFF';catalog=[];priorWallOptions=[];masters=[];data={items:[],versions:[]};config=null;selected=null;dirty=false;busy=false;preview=null;
       if(host){host.hidden=true;host.replaceChildren();}document.getElementById('openEstimateItemBuilderButton')?.remove();
       try{
         const state=await request('state');if(epoch!==generation)return;
@@ -219,9 +229,9 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
         const n=document.querySelector(`[data-item-output="${row.id}"]`);if(n)n.textContent=quoteAmount(row);
       }
     },
-    reset(){selections=[];rows=[];manual.reset();renderQuotes();},
+    reset(){selections=[];rows=[];priorWallOptions=[];manual.reset();renderQuotes();},
     canClose(){if(busy){document.defaultView.alert('항목 처리가 끝난 뒤 다시 시도해 주세요.');return false;}return !dirty&&!manual.isDirty()||document.defaultView.confirm('저장하지 않은 견적 항목 변경사항을 닫을까요?');},
-    clear(){generation++;mode='OFF';catalog=[];masters=[];data={items:[],versions:[]};config=null;selected=null;dirty=false;busy=false;preview=null;selections=[];rows=[];manual.reset();if(host){host.hidden=true;host.replaceChildren();}document.getElementById('openEstimateItemBuilderButton')?.remove();renderQuotes();},
+    clear(){generation++;mode='OFF';catalog=[];priorWallOptions=[];masters=[];data={items:[],versions:[]};config=null;selected=null;dirty=false;busy=false;preview=null;selections=[];rows=[];manual.reset();if(host){host.hidden=true;host.replaceChildren();}document.getElementById('openEstimateItemBuilderButton')?.remove();renderQuotes();},
     isDirty(){return dirty||manual.isDirty();}
   };
 }

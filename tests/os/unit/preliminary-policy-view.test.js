@@ -28,7 +28,7 @@ function trade(name,tab='rules'){click(`[data-policy-trade="${name}"]`);click(`[
 async function saved(context){click('[data-policy-action="save"]');await tick();return context.calls.at(-1).config;}
 beforeEach(()=>{document.body.innerHTML='<section class="system-cost-card"><div class="section-heading"></div><div id="systemCostItemTools"></div><div id="systemCostAccordion"></div></section>';vi.stubGlobal('confirm',vi.fn(()=>true));});
 
-test('all nine trades preserve 112 prices, 31 parameters and 39 rules without editing any setting',async()=>{
+test('all nine trades display every registered price, parameter and rule without editing any setting',async()=>{
   const c=await mount(),prices=new Set(),parameters=new Set(),rules=new Set();
   for(const name of['철거','전기·조명','욕실·타일','도배','필름','바닥','목공','가구','마감·기타'])for(const tab of['prices','rules']){
     trade(name,tab);
@@ -37,7 +37,27 @@ test('all nine trades preserve 112 prices, 31 parameters and 39 rules without ed
     document.querySelectorAll('[data-policy-basic-rule]').forEach(n=>rules.add(n.dataset.policyBasicRule));
     expect(document.querySelectorAll('[data-expression-kind]')).toHaveLength(0);
   }
-  expect([prices.size,parameters.size,rules.size]).toEqual([112,31,39]);expect(c.view.isDirty()).toBe(false);expect(c.calls).toEqual([]);
+  const catalog=policyCatalog();
+  expect([...prices].sort()).toEqual(catalog.prices.map(f=>f.key).sort());
+  expect([parameters.size,rules.size]).toEqual([31,39]);expect(c.view.isDirty()).toBe(false);expect(c.calls).toEqual([]);
+});
+
+test('new costs are editable, unanswered wall prices remain unregistered, and fixed customer prices are labeled',async()=>{
+  const c=await mount();
+  trade('철거','prices');
+  const sale=change('[data-policy-price="DEMO_EXPANSION_LIVING_SALE"]',6200000);
+  expect(sale.closest('label').textContent).toContain('고객가');
+  trade('가구','prices');
+  change('[data-policy-price="COUNTER_KS_SNOWFIELD_20"]',375000);
+  trade('목공','prices');
+  const unset=document.querySelector('[data-policy-price="WALL_COVER_02"]');
+  expect(unset.value).toBe('');
+  expect(unset.closest('.policy-price-row').textContent).toContain('현재 미등록');
+  change('[data-policy-price="WALL_COVER_02"]',61400);
+  const next=await saved(c);
+  expect(next.prices).toMatchObject({DEMO_EXPANSION_LIVING_SALE:6200000,COUNTER_KS_SNOWFIELD_20:375000,WALL_COVER_02:61400,WALL_COVER_04:null,WALL_COVER_05:null});
+  change('[data-policy-price="WALL_COVER_02"]','');
+  expect((await saved(c)).prices.WALL_COVER_02).toBeNull();
 });
 
 test('bathroom supply prices and wall/floor coverage are saved through the existing policy controls',async()=>{
