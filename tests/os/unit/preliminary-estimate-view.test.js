@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { mountPreliminaryEstimateView, PRELIMINARY_TRADES } from "../../../public/os-app/src/preliminary-estimate-view.js";
 import { createEstimateRestore } from "../../../public/os-app/src/estimate-restore.js";
+import { mountTradeRevisionInputs } from "../../../public/os-app/src/trade-revision-view.js";
 import { readEstimateForm, collectEstimateFormValues } from "../../../public/os-app/src/estimate-form.js";
 import { buildEstimateState } from "../../../public/os-app/src/estimate-state.js";
 import { createEstimateCalculation } from "../../../app/api/os/_lib/calculation/calculator/estimate-core.js";
@@ -163,6 +164,34 @@ test("summary does not report a disabled demolition sub-option or an unused floo
   mount();
   expect(document.querySelector('[data-trade="sectionDemolitionEnabled"] .preliminary-trade-summary').textContent).not.toContain("UNSELECTED_FLOOR");
   expect(document.querySelector('[data-trade="sectionFlooringEnabled"] .preliminary-trade-summary').textContent).not.toContain("UNUSED_SHEET_GRADE");
+});
+
+test("modern film summary shows the selected window area but not the hidden legacy preset", () => {
+  const sync = mountTradeRevisionInputs(document);
+  const version = document.getElementById("tradeFormulaVersion");
+  const windowToggle = document.getElementById("filmWindow");
+  const windowArea = document.getElementById("filmWindowArea");
+  elements.sectionFilmEnabled.checked = true;
+  elements.filmPreset.selectedOptions[0].textContent = "20평대";
+  windowToggle.checked = true;
+  windowArea.value = "40";
+  sync();
+  mount();
+  const film = document.querySelector('[data-trade="sectionFilmEnabled"]');
+  const summary = film.querySelector(".preliminary-trade-summary");
+  expect(film.querySelector(".preliminary-trade-detail").hidden).toBe(true);
+  expect(summary.textContent).toBe("창호 포함 · 40평");
+  film.querySelector(".preliminary-detail-button").click();
+  view.update();
+  expect(summary.textContent).toBe("창호 포함 · 40평");
+  expect(elements.filmPreset.value).toBe("p20");
+  expect(windowArea.value).toBe("40");
+
+  version.value = "legacy";
+  windowToggle.checked = false;
+  sync();
+  view.update();
+  expect(summary.textContent).toBe("20평대");
 });
 
 test("unchecked saved trades remain part of quote, with explicit source and no reference-price claim", () => {

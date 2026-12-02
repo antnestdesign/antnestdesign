@@ -26,6 +26,7 @@ function selectedSummary(panel) {
   for (const input of panel.querySelectorAll("input, select")) {
     if (input.disabled && input.dataset.estimateReadonly !== 'true') continue;
     const label = input.closest("label");
+    if (input.id === "filmPreset" && label?.hidden) continue;
     if (input.type === "checkbox" && input.checked) {
       const text = label?.querySelector("span")?.textContent.trim();
       if (text) checks.push(input.id === "demolitionFurnitureEnabled" ? "가구 철거" : text);
