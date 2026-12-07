@@ -85,3 +85,32 @@ test('opening a contract is clean; actual edits are dirty until reverted',async(
   amount.dispatchEvent(new Event('input',{bubbles:true}));
   expect(workflow.isDirty()).toBe(false);
 });
+
+test("contract revision import loads candidates only on demand and sends the reviewed revisions once",async()=>{
+  mount();
+  const basis={id:"v1",versionNo:1,supply:1000000,vat:100000,total:1100000};
+  const overview={project:{id:"existing"},estimateId:"estimate",basis,versions:[basis],stage:"started",
+    canManage:true,documents:[],history:[],milestones:[],revision:"1",revisionImport:{versionNo:2,draftOpen:false}};
+  const openDraft=vi.fn();
+  const request=vi.fn(async(path,options)=>{
+    if(path.endsWith("/workflow"))return overview;
+    if(options?.method==="POST")return {estimateId:"estimate",versionNo:2};
+    return {estimateId:"estimate",revision:"4",basisVersionId:"v1",basisNo:1,basisSupply:1000000,nextVersion:2,
+      candidates:[{id:"saved",projectName:"Same site",supply:1300000,revision:"5"}]};
+  });
+  const workflow=mountProjectWorkflow({document,request,role:()=>"admin",onBusy:vi.fn(),onOpenDraft:openDraft});
+  await workflow.open("existing");
+  expect(request).toHaveBeenCalledTimes(1);
+  const details=document.querySelector("[data-estimate-revision-import]");
+  details.open=true;
+  await vi.waitFor(()=>expect(details.querySelector("form").hidden).toBe(false));
+  const picker=details.querySelector("select");
+  picker.value="saved";picker.dispatchEvent(new Event("change",{bubbles:true}));
+  expect(details.querySelector("output").textContent).toContain("+300,000원");
+  expect(workflow.isDirty()).toBe(false);
+  details.querySelector("button").click();
+  await vi.waitFor(()=>expect(openDraft).toHaveBeenCalledWith("estimate",true));
+  const writes=request.mock.calls.filter(([,options])=>options?.method==="POST");
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body)).toEqual({sourceId:"saved",sourceRevision:"5",estimateRevision:"4",basisVersionId:"v1",requestId:expect.any(String)});
+});

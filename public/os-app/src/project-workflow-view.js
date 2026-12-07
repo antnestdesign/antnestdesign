@@ -1,5 +1,6 @@
 import {escapeHtml as esc} from './utils.js';
 import {mountConfirmedContracts} from './confirmed-contract-view.js';
+import {mountEstimateRevisionImport} from './estimate-revision-import-view.js';
 export const PROJECT_FLOW_LABELS={PROJECT_FLOW_TRANSFERRED:'계약관리 전환',PROJECT_FLOW_BASIS_CHANGED:'계약 기준 견적 변경',PROJECT_FLOW_CONTRACT_RECORDED:'계약 체결 기록',PROJECT_FLOW_STARTED:'착공 처리',PROJECT_FLOW_COMPLETED:'준공 처리',PROJECT_FLOW_CORRECTED:'상태 정정'};
 const money=n=>`${Number(n).toLocaleString('ko-KR')}원`;
 const time=s=>s?new Date(s).toLocaleString('ko-KR'):'—';
@@ -7,7 +8,7 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'num
 export function contractProposal(basis,amountBasis){return amountBasis==='supply'?basis.supply:basis.total;}
 export function contractPriceDifference(basis,amountBasis,value){return Number(value)-Number(contractProposal(basis,amountBasis));}
 
-export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDirty,isBusy,onBusy,onTransferred,onChanged,onOpen,onViewVersion,onLoadContract,onLoadBasis}){
+export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDirty,isBusy,onBusy,onTransferred,onChanged,onOpen,onViewVersion,onLoadContract,onLoadBasis,onOpenDraft}){
   const quote=document.createElement('section');quote.className='project-flow-transfer';quote.hidden=true;
   const controls=document.getElementById('estimateManagementControls');
   controls.insertBefore(quote,controls.querySelector('.estimate-history'));
@@ -15,9 +16,9 @@ export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDir
   document.querySelector('.contract-project-list').after(panel);
   let selected=null,quoteData=null,flow=null,quoteGeneration=0,generation=0,busy=false,loading=false,pending=null,baseline='';
   const contractDocuments=getPdf?mountConfirmedContracts({document,request,getPdf,role,onBusy:value=>{busy=value;syncBusy();onBusy(value);},onIssued:async id=>{await open(id);await onChanged();await updateEstimate(selected);}}):null;
-  const syncBusy=()=>{for(const host of [quote,panel])host.querySelectorAll('form input,form select,form textarea,form button').forEach(n=>{n.disabled=busy||loading;});};
+  const syncBusy=()=>{for(const host of [quote,panel])host.querySelectorAll('form:not([data-estimate-import-form]) :is(input,select,textarea,button)').forEach(n=>{n.disabled=busy||loading;});};
   // Loading and submitting disable fields without changing the draft.
-  const formState=()=>JSON.stringify([...panel.querySelectorAll('form')].map(f=>
+  const formState=()=>JSON.stringify([...panel.querySelectorAll('form:not([data-estimate-import-form])')].map(f=>
     [...f.querySelectorAll('input[name],select[name],textarea[name]')].map(n=>[n.name,n.type==='checkbox'||n.type==='radio'?n.checked:n.value])));
   const status=(host,text)=>{host.querySelector('[data-flow-status]').textContent=text||'';};
   const projectPath=id=>`/projects/${id}/workflow`;
@@ -66,8 +67,11 @@ export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDir
     panel.innerHTML=`<header><div><h2>${esc(d.project.name)}</h2><p>${esc(d.project.customer||'고객명 미등록')} · ${esc(d.status)} · 최초 작성 ${esc(d.project.creator)} · 담당자 ${esc(d.project.assignee||'미지정')}</p></div><button type="button" data-flow-reload>새로고침</button></header><p role="status" data-flow-status></p>
       ${d.legacy?'<p class="project-flow-notice">기존 계약 — 신규 확정 견적 연결 없음. 기존 자료는 보존되며 새 전환 규칙을 자동 적용하지 않습니다. 미연결 과거 상태 정정은 별도 검토가 필요합니다.</p>':''}
       ${b?`<section class="project-flow-basis"><h3>계약 기준 확정 V${b.versionNo}</h3><p>${amountText(b)}</p><p>${esc(b.actor)} · ${esc(time(b.at))}</p><button type="button" data-flow-version>계약 기준 확정본 보기</button></section>`:''}
+      ${b&&d.versions[0]&&d.versions[0].id!==b.id?`<p><button type="button" data-flow-current-version>최신 확정 V${d.versions[0].versionNo} 보기</button></p>`:''}
       ${d.contractDate?`<p><strong>실제 계약:</strong> ${esc(d.contractDate)} · ${money(d.contractAmount)} (${d.amountBasis==='supply'?'부가세 별도':'부가세 포함'})${d.amountReason?` · 차이 승인 사유: ${esc(d.amountReason)}`:''}</p>`:''}
       ${d.packageId?'<p>기존 계약 문서가 연결되어 있습니다.</p>':b?'<p>연결된 계약 문서 없음 · 진행 기록만으로 계약서가 생성되지는 않습니다.</p>':''}
+      ${d.revisionImport?(d.revisionImport.draftOpen?`<p><button type="button" data-flow-edit-revision>V${d.revisionImport.versionNo} 수정본 열기</button></p>`:
+        `<details data-estimate-revision-import><summary>새 견적을 V${d.revisionImport.versionNo}로 가져오기</summary><p role="status"></p><form data-estimate-import-form hidden><label>저장 견적<select name="sourceId" required></select></label><output aria-live="polite"></output><button type="submit" disabled>수정본 만들기</button></form></details>`):''}
       ${d.canManage&&d.stage==='preparation'?`<form data-flow-action="contract"><h3>계약 체결 사실 기록</h3><div class="project-flow-fields"><label>실제 계약일<input name="date" type="date" required max="${today()}" value="${today()}"></label><label>금액 구분<select name="amountBasis"><option value="vat_included">부가세 포함</option><option value="supply">부가세 별도</option></select></label><label>실제 계약금액(원)<input name="amount" type="number" min="1" max="1000000000000" step="1" required value="${b.total}"></label><label>기존 체결 계약 문서<select name="packageId"><option value="">연결 문서 없음</option>${d.documents.map(p=>`<option value="${esc(p.id)}">${esc(p.contract_no||'기존 계약')}</option>`).join('')}</select></label></div><p data-contract-difference role="status"></p><label data-contract-reason hidden>금액 차이 사유<textarea name="reason" maxlength="1000"></textarea></label>${role()==='admin'?'<label data-contract-approval hidden><input type="checkbox" name="approveDifference">확정 견적과 다른 계약금액을 명시적으로 승인합니다.</label>':''}<button type="submit">계약 체결 기록</button></form>
         <details class="project-flow-basis-change"><summary>계약 기준 견적 변경</summary><form data-flow-action="basis"><label>확정 버전<select name="versionId">${versionOptions(d.versions,b.id)}</select></label><label>변경 사유<textarea name="reason" maxlength="1000" required></textarea></label><button type="submit">기준 견적 변경</button></form></details>`:''}
       ${d.canManage&&d.stage==='contracted'?`<form data-flow-action="start"><h3>착공 처리</h3><div class="project-flow-fields"><label>실제 착공일<input name="date" type="date" min="${esc(d.contractDate)}" max="${today()}" value="${today()}" required></label><label>예정 준공일(선택)<input name="plannedCompletionDate" type="date" min="${esc(d.contractDate)}"></label></div><button type="submit">착공 처리</button></form>`:''}
@@ -81,6 +85,11 @@ export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDir
       for(const option of contractForm.elements.packageId.options){const doc=d.documents.find(p=>p.id===option.value);if(doc?.issued)option.textContent=`${doc.contract_no} · 문서 V${doc.version} (발행·미체결)`;}
       const signed=document.createElement('label');signed.dataset.signedAcknowledgement='';signed.hidden=true;signed.innerHTML='<input name="signedAcknowledged" type="checkbox">선택한 발행 계약서의 서명·실제 체결을 확인했습니다.';contractForm.querySelector('button[type="submit"]').before(signed);
     }
+    const revisionImport=panel.querySelector('[data-estimate-revision-import]');
+    if(revisionImport)mountEstimateRevisionImport({host:revisionImport,projectId:d.project.id,request,
+      canSubmit:()=>{if(busy||loading||isBusy?.())return false;if(isDirty()||isEstimateDirty?.()){status(panel,'다른 변경사항을 먼저 저장해 주세요.');return false;}return true;},
+      onBusy:value=>{busy=value;syncBusy();onBusy(value);},
+      onImported:async id=>{await onOpenDraft?.(id,true);await open(d.project.id);await onChanged?.();}});
     priceSummary();baseline=formState();syncBusy();
   }
   function priceSummary(reset=false){
@@ -127,7 +136,7 @@ export function mountProjectWorkflow({document,request,getPdf,role,isEstimateDir
     if(doc?.issued&&['packageId','amountBasis'].includes(e.target.name)){form.elements.amount.value=form.elements.amountBasis.value==='supply'?doc.supply:doc.total;priceSummary();}else priceSummary(e.target.name==='amountBasis');
   });
   quote.addEventListener('click',e=>{const b=e.target.closest('[data-flow-open]');if(b)onOpen(b.dataset.flowOpen,false,true);});
-  panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.hasAttribute('data-flow-reload')){if(!isDirty()||document.defaultView.confirm('저장하지 않은 진행 입력을 버리고 새로고침할까요?'))open(flow.project.id);}if(b.hasAttribute('data-flow-version'))onViewVersion(flow.estimateId,flow.basis.id);});
+  panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.hasAttribute('data-flow-reload')){if(!isDirty()||document.defaultView.confirm('저장하지 않은 진행 입력을 버리고 새로고침할까요?'))open(flow.project.id);}if(b.hasAttribute('data-flow-version'))onViewVersion(flow.estimateId,flow.basis.id);if(b.hasAttribute('data-flow-current-version'))onViewVersion(flow.estimateId,flow.versions[0].id);if(b.hasAttribute('data-flow-edit-revision'))onOpenDraft?.(flow.estimateId);});
   function isDirty(){return Boolean(contractDocuments?.isDirty()||flow&&!busy&&!loading&&formState()!==baseline);}
   return {updateEstimate,startContract,open,isDirty,hide(){generation++;loading=false;flow=null;baseline='';panel.hidden=true;contractDocuments?.clear();syncBusy();},clear(){quoteGeneration++;generation++;loading=false;flow=null;selected=null;quoteData=null;baseline='';quote.hidden=true;panel.hidden=true;contractDocuments?.clear();syncBusy();},projectId:()=>flow?.project.id};
 }

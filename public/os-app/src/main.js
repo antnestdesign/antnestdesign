@@ -3335,7 +3335,8 @@ function bootstrap() {
     isEstimateDirty:()=>saveEstimateInProgress||estimateWorkflowBusy||estimateCalculationFailed||currentEstimateIsIncomplete()||preliminaryIsDirty()||contractOptionsDirty,isBusy:()=>saveEstimateInProgress||estimateWorkflowBusy,
     onBusy:value=>{projectWorkflowBusy=value;syncWorkflowBusyControls();},
     onTransferred:async id=>{void renderSavedEstimateRows();await openProjectWorkflow(id,true,true);},onChanged:()=>renderSavedEstimateRows(),
-    onOpen:openProjectWorkflow,onViewVersion:(id,version)=>openWorkspaceEstimate(id,'quote',version)});
+    onOpen:openProjectWorkflow,onViewVersion:(id,version)=>openWorkspaceEstimate(id,'quote',version),
+    onOpenDraft:(id,approved=false)=>openWorkspaceEstimate(id,'quote',null,approved)});
   workspaceNavigation=createWorkspaceNavigation({window,canLeave:canLeaveWorkspace,onRestore:async route=>{
     if(route.estimateId)await openWorkspaceEstimate(route.estimateId,route.tab,route.versionId,true);
     else {if(currentEditingEstimateId)onNewEstimateClick(true);activateTab(route.tab);}

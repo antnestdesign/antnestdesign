@@ -117,7 +117,7 @@ export async function projectWorkflow(request:NextRequest,projectId:string){
       assertEstimateId(estimateId);
       const linked=await supabaseFetch<string|null>('/rest/v1/rpc/and_os_preliminary_project',{method:'POST',body:JSON.stringify({p_id:estimateId})});
       if(linked!==projectId)throw new ApiError(409,'견적의 프로젝트 연결이 다릅니다.');
-      e=(await supabaseFetch<Row[]>(`/rest/v1/estimates?id=eq.${estimateId}&select=id,creator_name&limit=1`))[0];
+      e=(await supabaseFetch<Row[]>(`/rest/v1/estimates?id=eq.${estimateId}&select=id,creator_name,confirmation_state,draft_version&limit=1`))[0];
       canEdit=actor.role!=='staff'&&await supabaseFetch<boolean>('/rest/v1/rpc/and_os_estimate_can_edit',{method:'POST',body:JSON.stringify({p_actor:actor.id,p_estimate:estimateId})});
       versions=await supabaseFetch<Row[]>(`/rest/v1/preliminary_estimate_versions?estimate_id=eq.${estimateId}&project_id=eq.${projectId}&select=${versionColumns}&order=version_no.desc`);
       documents=await supabaseFetch<Row[]>(`/rest/v1/contract_package_snapshots?estimate_id=eq.${estimateId}&or=(status.eq.CONTRACTED,preliminary_project_id.eq.${projectId})&parent_package_id=is.null&select=id,contract_no,package_version,preliminary_version_id,status,contract_info`);
@@ -132,6 +132,8 @@ export async function projectWorkflow(request:NextRequest,projectId:string){
     return json({project:{id:p.id,name:p.project_name,customer:(p.customer as Row)?.name||'',creator:e?.creator_name||'작성자 미확인',assignee:null},
       status:p.status||'견적',stage,revision:String(p.flow_revision),legacy:!p.flow_version_id&&(stage!=='estimate'||existingContract),estimateId:e?.id||null,
       basis:version(versions.find(v=>v.id===p.flow_version_id)),versions:versions.map(version),documents,
+      revisionImport:canEdit&&Boolean(p.flow_version_id)&&mode==='ON'&&e
+        ? { versionNo:Number(e.draft_version)+(e.confirmation_state==='confirmed'?1:0), draftOpen:e.confirmation_state==='revising' } : null,
       canManage:canEdit&&Boolean(p.flow_version_id)&&mode==='ON',canTransfer:canEdit&&!p.flow_version_id&&!existingContract&&stage==='estimate'&&versions.length>0&&mode==='ON',
       canCorrect:actor.role==='admin'&&Boolean(p.flow_version_id)&&p.status!==correctionTarget&&mode==='ON',correctionTarget,
       plannedContractDate:p.flow_planned_contract_date,contractDate:p.flow_contract_date,contractAmount:p.flow_contract_amount,amountBasis:p.flow_amount_basis,

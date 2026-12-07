@@ -2565,6 +2565,8 @@ body[data-workflow-layout="phase3"] #admin { min-width: 0; }
 .project-workflow-panel h3,.project-flow-transfer h3 { font-size: 16px; margin: 8px 0; }
 .project-workflow-panel p,.project-flow-transfer p { overflow-wrap: anywhere; }
 .project-workflow-panel form,.project-flow-transfer form { display: grid; gap: 12px; margin: 16px 0; }
+.project-workflow-panel [data-estimate-import-form][hidden] { display: none; }
+.project-workflow-panel [data-estimate-import-form] output:empty { display: none; }
 .project-workflow-panel label,.project-flow-transfer label { display: grid; gap: 6px; min-width: 0; }
 .project-workflow-panel input,.project-workflow-panel select,.project-workflow-panel textarea,.project-flow-transfer input,.project-flow-transfer select { width: 100%; min-width: 0; }
 .project-workflow-panel input[type="checkbox"] { width: 18px; height: 18px; }
