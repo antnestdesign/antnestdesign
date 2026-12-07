@@ -179,8 +179,9 @@ export function mountPreliminaryEstimateView({ document, getContext, onPrint }) 
     const client = document.getElementById("clientName").value.trim();
     const phone = document.getElementById("clientPhone").value.trim();
     setText(identityRepeat, [project, client, phone].filter(Boolean).join(" · "));
-    setText(address, estimate?.address || "");
-    identity.dataset.hasAddress = String(Boolean(estimate?.address));
+    const customerAddress = document.getElementById("clientAddress")?.value.trim() ?? estimate?.address ?? "";
+    setText(address, customerAddress);
+    identity.dataset.hasAddress = String(Boolean(customerAddress));
     const totalLabel = document.getElementById("clientTotal")?.previousElementSibling;
     if (totalLabel) setText(totalLabel, issues.length ? "현재 산출 소계" : storedSnapshot ? "저장 견적 총액" : "현재 견적 총액");
     incompleteNotice.hidden = !issues.length;

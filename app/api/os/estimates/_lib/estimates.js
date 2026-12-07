@@ -2,6 +2,7 @@ import { ApiError, errorResponse, supabaseFetch } from "../../_lib/server";
 import { resolveFlooring, publicFlooringSummary } from "../../_lib/flooring-store.js";
 import { FlooringInputError, parseFlooringPlan } from "../../../../../public/os-app/src/flooring-inputs.js";
 import { customerQuoteProjection } from "../../../../../public/os-app/src/customer-quote.js";
+import { CONTRACT_PHONE_PATTERN, ESTIMATE_CONTACT_INPUT_SCHEMA } from "../../../../../public/os-app/src/estimate-contract-contacts.js";
 import { BATHROOM_TILE_LIMIT, parseBathroomTileRooms } from "../../../../../public/os-app/src/bathroom-tile-inputs.js";
 import { KHANSTONE_SELECTION_FIELDS } from "../../../../../public/os-app/src/khanstone-products.js";
 import { cabinetCountertopDimensions, dryVanityCountertopDimensions, expansionPartitionInput, selectedKhanstoneWorks, tallRiceCabinetSelected } from "../../../../../public/os-app/src/trade-revision-inputs.js";
@@ -22,7 +23,7 @@ import {
 const privateInputs = new Set(PRIVATE_ESTIMATE_INPUTS);
 export const staffInputIds = Object.keys(ESTIMATE_INPUT_SCHEMA).filter((id) => !privateInputs.has(id));
 const allowedInputs = new Set(staffInputIds);
-const metadataInputs = new Set(["managementCost","managementDiscount","projectName", "clientName", "clientPhone", "estimateStatus", "projectSearch", "projectSearchResults", "preliminaryPolicySelection"]);
+const metadataInputs = new Set(["managementCost","managementDiscount","projectName", "clientName", "clientPhone", "estimateStatus", "projectSearch", "projectSearchResults", "preliminaryPolicySelection", ...Object.keys(ESTIMATE_CONTACT_INPUT_SCHEMA)]);
 const money = (value) => `${(Math.floor(value / 1000) * 1000).toLocaleString("ko-KR")}원`;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const text = (value) => typeof value === "string" ? value : "";
@@ -59,6 +60,12 @@ function inputValue(id, value, strict = false) {
   }
   const result = String(value);
   if (strict && result.length > (schema.maxLength ?? 500)) throw new ApiError(400, "견적 입력값이 너무 깁니다.");
+  if (Object.hasOwn(ESTIMATE_CONTACT_INPUT_SCHEMA,id)) {
+    if (strict && id === "constructionManagerPhone" && !CONTRACT_PHONE_PATTERN.test(result.trim())) {
+      throw new ApiError(400, "공사담당자 연락처 형식이 올바르지 않습니다.");
+    }
+    return result.trim();
+  }
   if (id === "flooringPlan") {
     try {
       const plan = parseFlooringPlan(result);
@@ -146,7 +153,7 @@ export function projectStaffEstimate(row) {
   const clientName = text(row.client_name || data.clientName);
   const phone = text(row.phone || data.phone);
   const savedAt = text(row.created_at || data.savedAt);
-  const inputs = safeInputs({ ...(data.inputs || {}), projectName, clientName, clientPhone: phone,
+  const inputs = safeInputs({ clientAddress: row.address ?? data.address ?? "", ...(data.inputs || {}), projectName, clientName, clientPhone: phone,
     areaPyeong: String(row.area_pyeong ?? data.areaPyeong ?? 0), estimateStatus: row.status || data.status || "견적" });
   inputs.estimateStatus=text(row.status||data.status)||'견적';
   return {
@@ -381,6 +388,7 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   const original=body.estimateId?await readEstimate(body.estimateId):null,existing=baseEstimate(original);
   const old=existing?.estimate_data,baseline=normalizedInputs(old?.inputs||{},Boolean(existing));
   const inputs=mergeEstimateInputs(baseline,incoming,existing ? old?.inputs || {} : null);
+  const address=incoming.clientAddress??body.address??existing?.address??old?.address??'';
   const compare=createEstimateCalculation(),effective=compare.effectiveEstimateInputOverrides(compare.readState(baseline));
   delete effective.existingPipeCleaningEnabled;Object.assign(baseline,effective);
   const changed=Object.keys(ESTIMATE_INPUT_SCHEMA).filter(id=>!metadataInputs.has(id)&&inputValue(id,inputs[id])!==inputValue(id,baseline[id]));
@@ -411,7 +419,7 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   let snapshot=core.applyExistingPipeCleaningAdjustment({
     ...(old||{}),
     projectName:state.projectName,clientName:state.clientName,phone:state.clientPhone,areaPyeong:state.areaPyeong,status:state.status,
-    address:body.address??existing?.address??old?.address??'',savedAt,total,totalText:money(total),costTotal:result.directCost,
+    address,savedAt,total,totalText:money(total),costTotal:result.directCost,
     marginRate:Number((result.actualMargin*100).toFixed(2)),costSnapshot:preliminaryPolicy?{...costs.snapshot,preliminaryPolicy}:costs.snapshot,
     inputs:{...(old?.inputs||{}),...inputs,...core.effectiveEstimateInputOverrides(state)},
     author:old?.author||{user_id:context.authUser.id,user_email:context.profile.email,role:context.profile.role},
@@ -422,8 +430,8 @@ export async function calculatePrivilegedEstimate(body, context, { preview = fal
   },state.existingPipeCleaningEnabled);
   if(useStoredQuote&&changed.length===0)snapshot=clone(old);
   else if(useStoredQuote)snapshot=core.applyExistingPipeCleaningAdjustment(old,inputs.existingPipeCleaningEnabled === true);
-  Object.assign(snapshot,{projectName:state.projectName,clientName:state.clientName,phone:state.clientPhone,areaPyeong:state.areaPyeong,status:state.status,address:body.address??snapshot.address??'',savedAt,
-    inputs:{...snapshot.inputs,...incoming,...baseCountertopPolicyValues(inputs)}});
+  Object.assign(snapshot,{projectName:state.projectName,clientName:state.clientName,phone:state.clientPhone,areaPyeong:state.areaPyeong,status:state.status,address,savedAt,
+    inputs:{...snapshot.inputs,...incoming,...baseCountertopPolicyValues(inputs),clientAddress:address}});
   snapshot.inputs.preliminaryPolicySelection='saved';
   Object.assign(snapshot.customerQuote,{projectName:snapshot.projectName,clientName:snapshot.clientName,phone:snapshot.phone,areaPyeong:snapshot.areaPyeong,status:snapshot.status,savedAt});
   snapshot=await appendEstimateItems(snapshot,body.itemSelections,original,context,body.manualWorks,{preview});
@@ -488,10 +496,11 @@ export async function calculateStaffEstimate(validated, context, existing = null
   }
   const projectName = text(inputs.projectName).trim();
   if (!projectName && !preview) throw new ApiError(400, "프로젝트명을 입력해 주세요.");
+  const address = validated.inputs.clientAddress ?? validated.address ?? existing?.address ?? oldData?.address ?? "";
   Object.assign(snapshot, { projectName, clientName: text(inputs.clientName), phone: text(inputs.clientPhone),
     areaPyeong: amount(inputs.areaPyeong), status: text(inputs.estimateStatus) || "견적",
-    address: validated.address ?? existing?.address ?? oldData?.address ?? "",
-    inputs: recalculated ? snapshot.inputs : { ...(snapshot.inputs || {}), ...validated.inputs, ...baseCountertopPolicyValues(inputs) }, savedAt: new Date().toISOString(),
+    address,
+    inputs: { ...(recalculated ? snapshot.inputs : { ...(snapshot.inputs || {}), ...validated.inputs, ...baseCountertopPolicyValues(inputs) }), clientAddress: address }, savedAt: new Date().toISOString(),
   });
   if (!existing) snapshot.author = { user_id: context.authUser.id, user_email: context.profile.email, role: context.profile.role };
   Object.assign(snapshot.customerQuote, { projectName: snapshot.projectName, clientName: snapshot.clientName,

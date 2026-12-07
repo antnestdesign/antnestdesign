@@ -7,6 +7,7 @@ import { createUiShell } from "./ui-shell.js";
 import { bindApplicationEvents } from "./application-events.js";
 import { COST_ITEM_DEFINITIONS } from "./cost-item-definitions.js";
 import { ESTIMATE_INPUT_SCHEMA, CARPENTRY_INPUT_SCHEMA, PRELIMINARY_WORK_INPUT_SCHEMA } from "./estimate-inputs.js";
+import { ESTIMATE_CONTACT_INPUT_SCHEMA } from "./estimate-contract-contacts.js";
 import { mountTradeRevisionInputs } from "./trade-revision-view.js";
 import { mountBathroomTileInputs } from "./bathroom-tile-view.js";
 import { mountFlooringView } from "./flooring-view.js";
@@ -93,6 +94,7 @@ import {
 const ids = [
   ...Object.keys(CARPENTRY_INPUT_SCHEMA),
   ...Object.keys(PRELIMINARY_WORK_INPUT_SCHEMA),
+  ...Object.keys(ESTIMATE_CONTACT_INPUT_SCHEMA),
   "projectName",
   "areaPyeong",
   "clientName",
@@ -1319,7 +1321,7 @@ async function ensureServerCalculation(){
   if(serverCalculationPending?.key===key)return serverCalculationPending.promise;
   const pending={key,promise:null};pending.promise=previewInternalEstimate(privateCalculationBody()).then(value=>{const result={...value,key};if(serverCalculationPending===pending&&key===serverCalculationKey())serverCalculation=result;return result;}).finally(()=>{if(serverCalculationPending===pending)serverCalculationPending=null;});serverCalculationPending=pending;return pending.promise;
 }
-function buildEstimateSnapshot(result,options={}){if(!serverCalculation || serverCalculation.key!==serverCalculationKey())throw new Error("현재 입력의 견적 계산이 필요합니다.");return {...structuredClone(serverCalculation.snapshot),...(options.address!=null?{address:options.address}:{}),...(options.costSnapshot?{costSnapshot:options.costSnapshot}:{})};}
+function buildEstimateSnapshot(result,options={}){if(!serverCalculation || serverCalculation.key!==serverCalculationKey())throw new Error("현재 입력의 견적 계산이 필요합니다.");return {...structuredClone(serverCalculation.snapshot),...(options.costSnapshot?{costSnapshot:options.costSnapshot}:{})};}
 
 const PIPE_CLEANING_ITEM_NAME = "기존 배관 청소";
 let PIPE_CLEANING_AMOUNT = 0;
@@ -2713,8 +2715,7 @@ async function handleSaveEstimate(mode = "update") {
       if (isUpdate && !updateId) throw new Error("수정할 저장 견적이 없습니다. 새 견적으로 저장을 사용해 주세요.");
       cancelStaffPreview();
       const inputKeyAtSave = currentInputKey();
-      const inputEstimate = { revision:loadedEstimateBaseline?.estimate?.revision, inputs: staffCurrentEstimateInputs(), itemSelections:itemBuilderView?.selections()||[], manualWorks:itemBuilderView?.manualWorks?.()||[],
-        ...(isUpdate && loadedEstimateBaseline?.estimate?.address != null ? { address: loadedEstimateBaseline.estimate.address } : {}) };
+      const inputEstimate = { revision:loadedEstimateBaseline?.estimate?.revision, inputs: staffCurrentEstimateInputs(), itemSelections:itemBuilderView?.selections()||[], manualWorks:itemBuilderView?.manualWorks?.()||[] };
       const saved = isUpdate ? await updateEstimate(updateId, inputEstimate) : await saveEstimate(inputEstimate);
       const unchanged = currentInputKey() === inputKeyAtSave
         && Boolean(el.existingPipeCleaningEnabled?.checked) === inputEstimate.inputs.existingPipeCleaningEnabled;
@@ -2747,7 +2748,6 @@ async function handleSaveEstimate(mode = "update") {
       return;
     }
     const snapshot = pipeCleaningSnapshot || buildEstimateSnapshot(result, {
-      address: isUpdate ? loadedEstimateBaseline?.estimate?.address : undefined,
       costSnapshot: isUpdate && shouldUseLoadedCostSnapshot()
         ? loadedEstimateBaseline?.estimate?.costSnapshot
         : undefined,

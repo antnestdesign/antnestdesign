@@ -808,6 +808,7 @@ dd {
 .project-info-grid {
   border-bottom: 1px solid var(--line);
 }
+.estimate-client-address { grid-column: 1 / -1; }
 
 .excluded-work {
   margin-top: 18px;

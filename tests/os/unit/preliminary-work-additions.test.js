@@ -29,6 +29,48 @@ const elec = { sectionElectricalEnabled: true, electricalOutletMoveEnabled: true
 const row = (r, name) => r.details.find(d => d.item === name);
 beforeEach(() => mock.fetch.mockResolvedValue([{ item_code: "DEMO_CABINET_PER_JA", cost_price: 25000, unit: "자", default_margin_rate: .3, is_active: true }]));
 
+const contactInputs = {
+  clientAddress: "Synthetic apartment 101",
+  constructionManagerName: "Test lead",
+  constructionManagerTitle: "Site lead",
+  constructionManagerPhone: "010-0000-1234",
+};
+
+test.each(["admin", "manager", "staff"])("%s saves contract contacts without repricing an existing estimate", async role => {
+  const save = async (inputs, existing = null) => role === "staff"
+    ? calculateStaffEstimate(validateStaffBody({ inputs }), actor(role), existing)
+    : (await calculatePrivilegedEstimate({ inputs, ...(existing ? { estimateId: existing.id } : {}) }, actor(role))).snapshot;
+  const first = await save({ ...demo, ...contactInputs, projectName: "Synthetic" });
+  expect(first).toMatchObject({ address: contactInputs.clientAddress, inputs: contactInputs });
+  first.total = first.customerQuote.total = 4823000;
+  const original = JSON.parse(JSON.stringify({ ...estimateRowPayload(first), id: "20000000-0000-4000-8000-000000000004" }));
+  const expected = { ...contactInputs, clientAddress: "New apartment 102", constructionManagerName: "New lead" };
+  if (role !== "staff") mock.fetch.mockResolvedValueOnce([original]);
+  const saved = await save(expected, original);
+  expect(saved.total).toBe(4823000);
+  expect(saved.customerQuote.groups).toEqual(original.estimate_data.customerQuote.groups);
+  expect(projectStaffEstimate(estimateRowPayload(saved))).toMatchObject({ address: expected.clientAddress, inputs: expected });
+  expect(original.estimate_data.inputs).toMatchObject(contactInputs);
+});
+
+test("restores contact fields and clears them when an older estimate is opened", () => {
+  document.body.innerHTML=readFileSync("public/os-app/index.html","utf8");
+  const elements=Object.fromEntries([...document.querySelectorAll("[id]")].map(node=>[node.id,node]));
+  const restore=createEstimateRestore({document,elements,excludedInputById:{}});
+  const fields=Object.keys(contactInputs);
+  for(const id of fields){
+    expect(elements[id].closest(".project-info-grid")).not.toBeNull();
+    expect(serverSchema[id]).toEqual(ESTIMATE_INPUT_SCHEMA[id]);
+    expect(elements[id].maxLength).toBe(serverSchema[id].maxLength);
+  }
+  restore.restoreEstimateForm({inputs:contactInputs});
+  expect(fields.map(id=>elements[id].value)).toEqual(Object.values(contactInputs));
+  restore.restoreEstimateForm({address:"Legacy address",inputs:{}});
+  expect(fields.map(id=>elements[id].value)).toEqual(["Legacy address","","",""]);
+  expect(projectStaffEstimate({address:"Legacy address"}).inputs.clientAddress).toBe("Legacy address");
+  expect(()=>validateStaffBody({inputs:{constructionManagerPhone:"invalid"}})).toThrow(/연락처/);
+});
+
 test("non-bathroom tile opens directly after the bathroom rows and keeps entered values while unchecked",()=>{
   document.body.innerHTML=readFileSync("public/os-app/index.html","utf8");
   mountTradeRevisionInputs(document);

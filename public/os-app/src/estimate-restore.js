@@ -1,5 +1,6 @@
 import { isEstimateInputExcluded } from "./estimate-input.js";
 import { PRELIMINARY_WORK_INPUT_SCHEMA } from "./estimate-inputs.js";
+import { ESTIMATE_CONTACT_INPUT_SCHEMA } from "./estimate-contract-contacts.js";
 import { displayEstimateInputValue } from "./estimate-length.js";
 import { expansionPartitionInput } from "./trade-revision-inputs.js";
 
@@ -88,7 +89,7 @@ function ensureCostSnapshotPanel() {
 function restoreInputValues(inputs = {}) {
   const hadFractionalTargetMargin = Number(inputs.targetMargin) > 0 && Number(inputs.targetMargin) <= 1;
   // Older snapshots must not inherit new work from the previously opened estimate.
-  const nextInputs = { ...Object.fromEntries(Object.entries(PRELIMINARY_WORK_INPUT_SCHEMA).map(([id, field]) => [id, field.value])), carpentryCostMode: "legacy", carpentryCofferUnits: "1", carpentryIndirectT3Mm: "0", siteCostConfig: "", ...inputs };
+  const nextInputs = { ...Object.fromEntries(Object.entries({...PRELIMINARY_WORK_INPUT_SCHEMA,...ESTIMATE_CONTACT_INPUT_SCHEMA}).map(([id, field]) => [id, field.value])), carpentryCostMode: "legacy", carpentryCofferUnits: "1", carpentryIndirectT3Mm: "0", siteCostConfig: "", ...inputs };
   nextInputs.preliminaryPolicySelection="saved";
   nextInputs.tradeFormulaVersion=inputs.tradeFormulaVersion==="v2"?"v2":"legacy";
   nextInputs.countertopLayoutMode=inputs.countertopLayoutMode??"legacy";
@@ -193,7 +194,7 @@ function guardCheckboxLabelClicks() {
 }
 
 function restoreEstimateForm(estimate) {
-  restoreInputValues(estimate.inputs);
+  restoreInputValues({ clientAddress: estimate.address ?? "", ...estimate.inputs });
   el.projectName.value = estimate.projectName || "";
   el.areaPyeong.value = estimate.areaPyeong ?? "";
   el.clientName.value = estimate.clientName || "";

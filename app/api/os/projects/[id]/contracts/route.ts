@@ -5,6 +5,7 @@ import {confirmedContractAccess,confirmedContractForm,buildConfirmedContract,Row
 import {contractHtml,contractPdfs} from '../../../contract-packages/_lib/contract-pdf';
 import {contractAddress,contractCompany} from '../../../contract-packages/_lib/contractor';
 import {estimateContractInclusions} from '../../../../../../public/os-app/src/contract-estimate-inclusions.js';
+import {estimateContractContacts} from '../../../../../../public/os-app/src/estimate-contract-contacts.js';
 export const runtime='nodejs';
 export const maxDuration=60;
 type Params={params:Promise<{id:string}>};
@@ -20,7 +21,8 @@ export async function GET(request:NextRequest,{params}:Params){
   const packages=await supabaseFetch<Row[]>(`/rest/v1/contract_package_snapshots?preliminary_project_id=eq.${id}&select=id,contract_no,package_version,status,preliminary_version_id,preliminary_series_id,preliminary_issued_at,preliminary_issuer_name,contract_info,document_options_snapshot,contract_document_versions(id,document_type,pdf_sha256,mime_type)&order=package_version.desc`);
   const s=a.version.snapshot as Row,latest=packages[0],options=(latest?.document_options_snapshot||{}) as Row,prior=(options.confirmed_form||{}) as Row;
   const savedInputs=((s.estimate_data as Row)?.inputs||{}) as Row;
-  const defaults={customerName:s.client_name||'',customerPhone:s.phone||'',siteAddress:s.address||'',customerAddress:'',customerEmail:'',contractDate:'',startDate:'',completionDate:'',constructionType:'',companyName:prior.companyName||'',businessNo:prior.businessNo||'',representative:prior.representative||'',companyAddress:prior.companyAddress||'',companyPhone:prior.companyPhone||'',managerName:'',managerTitle:'',managerPhone:'',amount:Number(a.version.total_amount),amountBasis:'vat_included',reason:'',approveDifference:false,notes:''};
+  const contacts=estimateContractContacts(savedInputs,typeof s.address==='string'?s.address:'');
+  const defaults={customerName:s.client_name||'',customerPhone:s.phone||'',...contacts,siteAddress:contacts.customerAddress,customerEmail:'',contractDate:'',startDate:'',completionDate:'',constructionType:'',companyName:prior.companyName||'',businessNo:prior.businessNo||'',representative:prior.representative||'',companyAddress:prior.companyAddress||'',companyPhone:prior.companyPhone||'',amount:Number(a.version.total_amount),amountBasis:'vat_included',reason:'',approveDifference:false,notes:''};
   Object.assign(defaults,{adminOfficeIncluded:savedInputs.sectionDemolitionEnabled===true&&savedInputs.demolitionConsentEnabled===true,consentIncluded:savedInputs.sectionDemolitionEnabled===true&&savedInputs.demolitionConsentEnabled===true,permitIncluded:savedInputs.sectionDemolitionEnabled===true&&savedInputs.demolitionPermitEnabled===true,protectionIncluded:savedInputs.sectionFinishEnabled===true&&savedInputs.interiorProtectionEnabled===true,pipeCleaningIncluded:savedInputs.sectionFinishEnabled===true&&savedInputs.existingPipeCleaningEnabled===true});
   const draft={...defaults,...(latest?.preliminary_version_id===a.version.id?{...prior,approveDifference:false,reason:''}:{})};
   Object.assign(draft,estimateContractInclusions(savedInputs,defaults));

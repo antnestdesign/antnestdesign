@@ -4,6 +4,7 @@ import fixedTermLines from "./contract-fixed-terms.json";
 import { ApiError, UserContext, UserRole, supabaseFetch } from "../../_lib/server";
 import { contractAddress, contractCompany } from "./contractor";
 import { estimateContractInclusions } from "../../../../../public/os-app/src/contract-estimate-inclusions.js";
+import { CONTRACT_PHONE_PATTERN } from "../../../../../public/os-app/src/estimate-contract-contacts.js";
 import { createEstimateCalculation } from "../../_lib/calculation/calculator/estimate-core.js";
 
 export const CONTRACT_TEMPLATE_VERSION = "RFC-005-2026.10.12-snapshot";
@@ -42,7 +43,6 @@ const MAX_JSON_BYTES = 120_000;
 const MAX_ARRAY_ITEMS = 300;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CONTRACT_NO_PATTERN = /^AND-\d{4}-\d{2}-\d{3}$/;
-const PHONE_PATTERN = /^[0-9+\-()\s.]{0,30}$/;
 const CONTRACT_NO_PLACEHOLDER = "미발급";
 
 export function assertCanWriteContractOptions(context: UserContext) {
@@ -149,7 +149,7 @@ function emailString(value: unknown, label: string) {
 function phoneString(value: unknown, label: string) {
   const text = nullableString(value, 30, label);
   if (!text) return null;
-  if (!PHONE_PATTERN.test(text)) throw new ApiError(400, `${label} 형식이 올바르지 않습니다.`);
+  if (!CONTRACT_PHONE_PATTERN.test(text)) throw new ApiError(400, `${label} 형식이 올바르지 않습니다.`);
   return text;
 }
 

@@ -4,6 +4,15 @@ import { createContractViewModel } from "../../../public/os-app/src/contract-vie
 import { mountConfirmedContracts } from "../../../public/os-app/src/confirmed-contract-view.js";
 import { contractInclusionOptions, estimateContractInclusions } from "../../../public/os-app/src/contract-estimate-inclusions.js";
 
+test("legacy contract drafts inherit estimate contacts without changing saved contracts", () => {
+  const estimate={address:"Legacy estimate address",inputs:{clientAddress:"Estimate address",constructionManagerName:"Estimate lead",constructionManagerTitle:"Lead",constructionManagerPhone:"010-0000-0001"}};
+  const values=(saved={},issued=false)=>Object.fromEntries(createContractViewModel({
+    contractOptionsState:saved,contractPreviewState:issued?{snapshot:{id:"existing",contract_info:{site_address:"Saved site"}}}:null,
+  }).optionFields(estimate).map(field=>[field.id,field.value]));
+  expect(values()).toMatchObject({customerAddress:"Estimate address",contractSiteAddress:"Estimate address",siteManagerName:"Estimate lead",siteManagerTitle:"Lead",siteManagerPhone:"010-0000-0001"});
+  expect(values({customer_info:{customer_address:"Saved address"},site_manager:{name:"Saved lead"}},true)).toMatchObject({customerAddress:"Saved address",contractSiteAddress:"Saved site",siteManagerName:"Saved lead",siteManagerTitle:"",siteManagerPhone:""});
+});
+
 test("contract list and estimate lead; output, specs and archive follow the preview", () => {
   document.body.innerHTML='<section id="admin"><section class="contract-project-list"></section><section class="internal-card" id="estimate"><div id="adminStandardSelectedItems"></div></section><section class="internal-card" id="orders"><table><tbody id="purchaseOrderRows"></tbody></table></section></section>';
   const estimate={id:"e1",projectName:"Synthetic"};

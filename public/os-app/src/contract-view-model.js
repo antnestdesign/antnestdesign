@@ -1,3 +1,5 @@
+import { estimateContractContacts } from "./estimate-contract-contacts.js";
+
 export function createContractViewModel({ contractOptionsState, contractPreviewState, contractPackagesState, allContractPackagesState, contractSelectedDocumentType }) {
 function contractOptionSource() {
   return contractOptionsState && typeof contractOptionsState === "object" ? contractOptionsState : {};
@@ -46,7 +48,9 @@ function optionFields(estimate) {
   const setContractField = (id, value) => fields.push({ id, value, type: "value" });
   const issuedContractNo = contractPreviewState?.snapshot?.contract_no || contractOptionValue(["contract_no"]);
   const savedCustomerAddress=contractOptionValue(["customer_info", "customer_address"]);
-  const customerAddress=savedCustomerAddress || estimate?.address || "";
+  const contacts = estimateContractContacts(estimate?.inputs, estimate?.address);
+  const issued = Boolean(contractPreviewState?.snapshot?.id);
+  const customerAddress=savedCustomerAddress || contacts.customerAddress;
   const siteAddress=contractPreviewState?.snapshot?.id
     ? contractPreviewState.snapshot.contract_info?.site_address ?? estimate?.address ?? ""
     : customerAddress;
@@ -62,9 +66,9 @@ function optionFields(estimate) {
   setContractField("contractCustomerPhone", estimate?.phone || estimate?.clientPhone || "");
   setContractField("customerAddress", contractPreviewState?.snapshot?.id?savedCustomerAddress:customerAddress);
   setContractField("customerEmail", contractOptionValue(["customer_info", "customer_email"]));
-  setContractField("siteManagerName", contractOptionValue(["site_manager", "name"]));
-  setContractField("siteManagerTitle", contractOptionValue(["site_manager", "title"]));
-  setContractField("siteManagerPhone", contractOptionValue(["site_manager", "phone"]));
+  setContractField("siteManagerName", contractOptionValue(["site_manager", "name"], issued ? "" : contacts.managerName));
+  setContractField("siteManagerTitle", contractOptionValue(["site_manager", "title"], issued ? "" : contacts.managerTitle));
+  setContractField("siteManagerPhone", contractOptionValue(["site_manager", "phone"], issued ? "" : contacts.managerPhone));
   return fields;
 }
 return { contractPreviewState, contractPackagesState, allContractPackagesState, contractSelectedDocumentType, optionFields, areaM2Text, contractDocumentLabel, contractPackageSummary };
