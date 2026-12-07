@@ -19,7 +19,8 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
   const quoteItem=selection=>catalog.find(c=>c.id===selection.versionId)||rows.find(r=>r.id===selection.id&&r.versionId===selection.versionId)||priorWallOptions.find(c=>c.id===selection.versionId);
   const mayEdit=()=>role()==='admin'&&mode==='ON'&&!busy;
   const mayPrice=()=>['admin','manager'].includes(role())&&mode==='ON'&&!busy;
-  const manual=mountManualWorkView({document,panels:sectionKeys,canEdit:mayPrice,canViewCost:()=>['admin','manager'].includes(role()),mode:()=>mode,changed});
+  const mayWriteManual=()=>['admin','manager','staff'].includes(role())&&!busy;
+  const manual=mountManualWorkView({document,panels:sectionKeys,canEdit:mayWriteManual,canViewCost:()=>['admin','manager'].includes(role()),mode:()=>mode,changed});
   function directCost(){
     if(config?.pricing?.kind==='direct')return config.pricing.costUnit;
     if(!config?.components.length)return null;
@@ -92,21 +93,20 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
     for(const [section,key]of panels){
       const wall=section==='wallCovering',trade=wall?'carpentry':section;
       const panel=document.getElementById(`preliminary-section${key}Enabled`);if(!panel)continue;
+      const belongs=item=>item?.trade===trade&&(item.catalogGroup==='wallCovering')===wall;
+      const own=selections.filter(s=>s.versionId===WALL_COVERING_UNSELECTED?wall:belongs(quoteItem(s)));
       let node=panel.querySelector(`:scope > [data-item-quote="${section}"]`);
-      if(wall&&!node)continue;
+      if(!node&&(wall||!own.length))continue;
       if(!node){
         node=document.createElement('section');node.className='item-quote';node.dataset.itemQuote=trade;
         const lastTradeInput=panel.querySelector(':scope > [data-last-trade-input]');
         panel.insertBefore(node,lastTradeInput?.nextElementSibling??null);
       }
-      const belongs=item=>item?.trade===trade&&(item.catalogGroup==='wallCovering')===wall;
-      const own=selections.filter(s=>s.versionId===WALL_COVERING_UNSELECTED?wall:belongs(quoteItem(s)));
-      const available=catalog.filter(belongs);
-      const heading=wall?'벽장재':'추가 공사';
-      const pickerLabel=`${trades[trade]} ${heading}`;
+      const available=wall?catalog.filter(belongs):[];
+      const heading=wall?'벽장재':'저장된 추가 공사';
       const scope=wall?'<p>자재: 가로 × 세로 시공면적 · 목수·기계품: 구역별 가로길이 합계</p>':'';
       const productOptions=(selected='')=>available.map(c=>`<option value="${c.id}" ${c.id===selected?'selected':''} ${c.saleUnitPrice===null?'disabled':''}>${esc(c.name)}${wall?` · ${esc(c.spec)}`:''}${c.saleUnitPrice===null?' · 단가 미정':''}</option>`).join('');
-      node.hidden=mode==='OFF'&&!own.length;
+      node.hidden=!own.length&&(!wall||mode==='OFF');
       const selectionRows=own.map((selection,index)=>{
         const row=rows.find(r=>r.id===selection.id&&(!wall||r.versionId===selection.versionId)),entry=quoteItem(selection);
         const fields=wall?WALL_COVERING_DIMENSIONS:Array.isArray(entry?.inputs)?entry.inputs:Object.keys(selection.inputs).map(key=>({key,label:'수량',unit:entry?.unit||''}));
@@ -124,8 +124,7 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
         const areaOutput=wall?`<label class="wall-covering-area">시공면적<output data-wall-covering-area>${formattedWallArea(area)}</output></label>`:'';
         return `<div class="item-quote-row"><strong>${wall?`벽장재 ${index+1}`:title}</strong>${zoneProduct}${inputs}${areaOutput}<output data-item-output="${selection.id}">${row?esc(quoteAmount(row)):'계산 대기'}</output><button type="button" data-item-remove="${selection.id}" ${mode==='ON'?'':'disabled'}>삭제</button></div>`;
       }).join('');
-      const addPicker=wall?'':`<select aria-label="${esc(pickerLabel)}" data-item-choose="${section}"><option value="">항목 선택</option>${productOptions()}</select>`;
-      node.innerHTML=`<h4>${heading}</h4>${scope}${mode==='ON'?`<div class="item-quote-add">${addPicker}<button type="button" data-item-add="${section}">${wall?'구역 추가':'추가'}</button></div>`:''}<div>${selectionRows}</div>`;
+      node.innerHTML=`<h4>${heading}</h4>${scope}${wall&&mode==='ON'?'<div class="item-quote-add"><button type="button" data-item-add="wallCovering">구역 추가</button></div>':''}<div>${selectionRows}</div>`;
       node.oninput=wall?e=>{
         const n=e.target;
         if(!n.dataset.itemInput||n.disabled||mode!=='ON')return;
@@ -164,16 +163,11 @@ export function mountEstimateItemBuilder({document,request,role,changed}) {
       };
       node.onclick=e=>{
         const n=e.target.closest('button');if(!n||n.disabled||mode!=='ON')return;e.stopPropagation();
-        if(n.dataset.itemAdd){
+        if(wall&&n.dataset.itemAdd){
           const id=crypto.randomUUID();
-          if(wall)selections.push({id,versionId:WALL_COVERING_UNSELECTED,inputs:{length:0,height:0}});
-          else{
-            const product=available.find(c=>c.id===node.querySelector('[data-item-choose]').value&&c.saleUnitPrice!==null);
-            if(!product)return;
-            selections.push({id,versionId:product.id,inputs:Object.fromEntries(product.inputs.map(f=>[f.key,1]))});
-          }
+          selections.push({id,versionId:WALL_COVERING_UNSELECTED,inputs:{length:0,height:0}});
           renderQuotes();
-          if(wall)node.querySelector(`[data-wall-covering-product="${id}"]`)?.focus();
+          node.querySelector(`[data-wall-covering-product="${id}"]`)?.focus();
           changed();
         }else if(n.dataset.itemRemove){
           if(!document.defaultView.confirm(wall?'이 벽장재 구역을 삭제할까요?':'이 추가 공사를 삭제할까요?'))return;

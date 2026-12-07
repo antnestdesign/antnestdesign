@@ -153,7 +153,7 @@ test('offers wall coverings immediately after wall and door carpentry, separatel
     await view.loadCatalog();
     const wall=document.querySelector('[data-item-quote="wallCovering"]');
     expect(wall.previousElementSibling.querySelector('.check-title').textContent).toContain('벽체/도어 목공');
-    expect(document.querySelector('[data-item-quote="carpentry"] select').options).toHaveLength(1);
+    expect(document.querySelector('[data-item-quote="carpentry"]')).toBeNull();
     wall.querySelector('[data-item-add]').click();
     wall.querySelector('[data-item-add]').click();
     let selected=view.selections();

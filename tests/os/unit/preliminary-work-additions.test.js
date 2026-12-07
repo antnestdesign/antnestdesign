@@ -347,7 +347,7 @@ test("cabinet checkboxes leave fields visible and preserve quantities when switc
   expect(base.previousElementSibling.contains(get("carpentryMoldingEnabled"))).toBe(true);
 });
 
-test("dry vanity uses the PS label and appears above catalog and manual work", async()=>{
+test("dry vanity uses the PS label and appears above manual work", async()=>{
   document.body.innerHTML=readFileSync("public/os-app/index.html","utf8");
   const syncTrade=mountTradeRevisionInputs(document),syncTile=mountBathroomTileInputs(document);
   document.getElementById("sectionBathroomEnabled").checked=true;
@@ -365,14 +365,14 @@ test("dry vanity uses the PS label and appears above catalog and manual work", a
   const builder=mountEstimateItemBuilder({document,request:async action=>action==="state"?{mode:"ON"}:[],role:()=>"admin"});
   builder.reset();
   await builder.loadCatalog();
-  for(const selector of [".bathroom-tile-rooms","[data-site-cost-trade]","[data-item-quote]","[data-manual-works]"]){
+  for(const selector of [".bathroom-tile-rooms","[data-site-cost-trade]","[data-manual-works]"]){
     expect(panel.querySelector(selector)?.hidden,selector).toBe(false);
   }
   const manual=panel.querySelector("[data-manual-works]");
   const catalog=panel.querySelector("[data-item-quote]");
   expect(manual.querySelector("[data-manual-new]").textContent).toContain("직접 공사 추가");
-  expect(dry.nextElementSibling).toBe(catalog);
-  expect(catalog.nextElementSibling).toBe(manual);
+  expect(catalog).toBeNull();
+  expect(dry.nextElementSibling).toBe(manual);
   expect(manual.nextElementSibling).toBe(panel.querySelector("[data-site-cost-trade]"));
   const tileFields=[...panel.querySelectorAll(".bathroom-tile-grid [data-tile-field]")].map(field=>field.dataset.tileField);
   expect(tileFields.slice(0,4)).toEqual(["wallLengthMm","wallTile","floorArea","floorTile"]);

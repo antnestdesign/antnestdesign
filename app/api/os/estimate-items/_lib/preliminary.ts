@@ -3,7 +3,7 @@ import { createEstimateCalculation } from '../../_lib/calculation/calculator/est
 import { evaluateItem, itemCatalog, priceUnits, object } from './model.js';
 import { assertBuilderActor, builderMode, currentWallCoverings, itemId, requireBuilder, versionForAdoption } from './service';
 import { isDeepStrictEqual } from 'node:util';
-import { normalizeManualWorks, publicManualWork, manualWorkInput, manualWorkAmount, manualWorkName } from '../../../../../public/os-app/src/manual-work.js';
+import { normalizeManualWorks, manualWorkInput, manualWorkAmount, manualWorkName } from '../../../../../public/os-app/src/manual-work.js';
 import { isWallCoveringVersion, wallCoveringMeasurements, wallCoveringMeasurementsMissing, wallCoveringProductMissing } from './wall-coverings';
 import { WALL_COVERING_UNSELECTED } from '../../../../../public/os-app/src/wall-covering-inputs.js';
 
@@ -31,21 +31,16 @@ export async function appendEstimateItems(snapshot:Snapshot,requested:unknown,or
   const previous=original?.estimate_data?.itemBuilder;
   const selections=requested===undefined?previous?.selections||[]:requested;
   if(!Array.isArray(selections)||selections.length>100)throw new ApiError(400,'추가 항목은 100개까지 사용할 수 있습니다.');
-  if(user.profile.role==='staff'&&Array.isArray(manualRequested)&&manualRequested.some(row=>row&&typeof row==='object'&&Object.hasOwn(row,'costAmount')))throw new ApiError(403,'직접 공사 변경은 관리자 또는 매니저가 처리해야 합니다.');
+  if(user.profile.role==='staff'&&Array.isArray(manualRequested)&&manualRequested.some(row=>row&&typeof row==='object'&&Object.hasOwn(row,'costAmount')))throw new ApiError(403,'직접 공사 원가는 관리자 또는 매니저만 입력할 수 있습니다.');
   const previousRaw=previous?.manualWorks||[];
   let manualWorks:ManualWork[];
   try{manualWorks=normalizeManualWorks(manualRequested===undefined?previousRaw.map(manualWorkInput):manualRequested);}catch(error){throw new ApiError(400,(error as Error).message);}
   const previousManual=normalizeManualWorks(previousRaw.map(manualWorkInput));
-  if(user.profile.role!=='staff')manualWorks=manualWorks.map(row=>{
-    const old=previousManual.find(saved=>saved.id===row.id);
+  const previousById=new Map(previousManual.map(row=>[row.id,row]));
+  manualWorks=manualWorks.map(row=>{
+    const old=previousById.get(row.id);
     return !Object.hasOwn(row,'costAmount')&&old&&Object.hasOwn(old,'costAmount')?{...row,costAmount:old.costAmount}:row;
   });
-  if(user.profile.role==='staff'){
-    if(manualRequested!==undefined&&manualWorks.some(row=>Object.hasOwn(row,'costAmount')))throw new ApiError(403,'직접 공사 변경은 관리자 또는 매니저가 처리해야 합니다.');
-    if(!isDeepStrictEqual(manualWorks.map(publicManualWork),previousManual.map(publicManualWork)))throw new ApiError(403,'직접 공사 추가·금액 수정은 관리자 또는 매니저가 처리해야 합니다.');
-    // Staff sends only public fields; retain the trusted private cost from the saved row.
-    manualWorks=structuredClone(previousManual);
-  }
   // Preserve opaque saved fields by stable ID; never accept opaque fields from a request.
   manualWorks=manualWorks.map(row=>({...structuredClone(previousRaw.find(saved=>saved.id.toLowerCase()===row.id)||{}),...row}));
   if(!selections.length&&!previous&&!manualWorks.length)return snapshot;

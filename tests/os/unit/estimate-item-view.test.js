@@ -16,6 +16,36 @@ it('updates amounts without replacing an active quantity input',async()=>{
   await view.loadCatalog();view.restore(stored);const input=d.window.document.querySelector('[data-item-input]');input.focus();input.value='3';
   view.result({itemRows:[{...row,quantity:3,amount:90000}]});expect(d.window.document.querySelector('[data-item-input]')).toBe(input);expect(input.value).toBe('3');expect(d.window.document.activeElement).toBe(input);expect(d.window.document.querySelector('output').textContent).toContain('90,000');
 });
+it('lets staff add, edit and remove direct work without catalog creation or private costs',async()=>{
+  const d=dom(),document=d.window.document,changed=vi.fn();
+  const view=mountEstimateItemBuilder({document,request:async v=>v==='state'?{mode:'ON'}:[{...row,id:row.versionId}],role:()=> 'staff',changed});
+  await view.loadCatalog();view.restore(stored);
+  expect(document.querySelector('[data-item-add],[data-item-choose]')).toBeNull();
+  expect(document.querySelector('[data-item-input]')).not.toBeNull();
+  const click=selector=>document.querySelector(selector).click();
+  const input=(name,value)=>{const element=document.querySelector(`[name=${name}]`);element.value=value;element.dispatchEvent(new d.window.Event('input',{bubbles:true}));};
+  const submit=()=>document.querySelector('[data-manual-form]').dispatchEvent(new d.window.Event('submit',{bubbles:true,cancelable:true}));
+  click('[data-manual-new]');
+  expect(document.querySelector('[name=costAmount]')).toBeNull();
+  input('name','보수 공사');input('amount','125900');input('note','창가');submit();
+  const [work]=view.manualWorks();
+  expect(work).toEqual({id:expect.any(String),trade:'flooring',name:'보수 공사',amount:125900,note:'창가'});
+  expect(document.querySelector('[data-manual-works]').textContent).toContain('125,000원');
+  view.restore({...stored,id:row.id,manualWorks:[{...work,costAmount:90000}]});
+  click('[data-manual-edit]');
+  expect(document.querySelector('[name=costAmount],[data-manual-cost]')).toBeNull();
+  input('amount','130000');submit();
+  expect(view.manualWorks()).toEqual([{...work,amount:130000}]);
+  const confirm=vi.spyOn(d.window,'confirm').mockReturnValue(true);
+  click('[data-manual-remove]');
+  expect(view.manualWorks()).toEqual([]);
+  expect(changed).toHaveBeenCalledTimes(3);
+  confirm.mockRestore();
+  for(const lock of [{canEdit:false},{confirmation:{state:'confirmed'}}]){
+    view.restore({...stored,...lock,id:row.id,manualWorks:[work]});
+    expect(document.querySelector('[data-manual-new],[data-manual-edit],[data-manual-remove]')).toBeNull();
+  }
+});
 it('ignores a catalog response from an earlier login',async()=>{
   const d=dom();let finish,count=0;const first=new Promise(resolve=>{finish=resolve;});
   const view=mountEstimateItemBuilder({document:d.window.document,request:async v=>v==='state'?(++count===1?first:{mode:'OFF'}):[],role:()=> 'staff',changed:()=>{}});
