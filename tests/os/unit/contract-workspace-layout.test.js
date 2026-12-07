@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { createContractView } from "../../../public/os-app/src/contract-view.js";
 import { createContractViewModel } from "../../../public/os-app/src/contract-view-model.js";
 import { mountConfirmedContracts } from "../../../public/os-app/src/confirmed-contract-view.js";
-import { estimateContractInclusions } from "../../../public/os-app/src/contract-estimate-inclusions.js";
+import { contractInclusionOptions, estimateContractInclusions } from "../../../public/os-app/src/contract-estimate-inclusions.js";
 
 test("contract list and estimate lead; output, specs and archive follow the preview", () => {
   document.body.innerHTML='<section id="admin"><section class="contract-project-list"></section><section class="internal-card" id="estimate"><div id="adminStandardSelectedItems"></div></section><section class="internal-card" id="orders"><table><tbody id="purchaseOrderRows"></tbody></table></section></section>';
@@ -18,7 +18,7 @@ test("contract list and estimate lead; output, specs and archive follow the prev
   expect(before("#orders","#contractSpecSnapshot")).toBe(true);
   expect(admin.lastElementChild.matches("details.contract-package-archive")).toBe(true);
   expect(admin.querySelector("#previewContractPackageButton,#saveContractOptionsButton")).toBeNull();
-  expect(admin.querySelector("#residentConsentIncluded").disabled).toBe(true);
+  expect(admin.querySelector("#contractOptionsForm input[type=checkbox]")).toBeNull();
   expect(admin.querySelector("#createContractPackageButton").disabled).toBe(true);
 });
 
@@ -86,4 +86,22 @@ test("stored quote switches take precedence over stale contract options",()=>{
   expect(estimateContractInclusions({demolitionConsentEnabled:true,sectionDemolitionEnabled:false,demolitionPermitEnabled:true,interiorProtectionEnabled:false},{consentIncluded:true,protectionIncluded:true}))
     .toEqual({adminOfficeIncluded:false,consentIncluded:false,permitIncluded:false,protectionIncluded:false});
   expect(estimateContractInclusions({}, {permitIncluded:true}).permitIncluded).toBe(true);
+});
+
+test("contract request inclusions come from the selected quote and preserve fallback on historical input",()=>{
+  const saved = {
+    admin_tasks: {admin_office_filing_included:true,resident_consent_included:false,permit_filing_included:true},
+    protection_options: {existing_finish_protection_included:false},
+  };
+  expect(contractInclusionOptions({},saved)).toEqual(saved);
+  const quote = {sectionDemolitionEnabled:true,demolitionConsentEnabled:true,demolitionPermitEnabled:false,
+    sectionFinishEnabled:true,interiorProtectionEnabled:true};
+  expect(contractInclusionOptions(quote,saved)).toEqual({
+    admin_tasks: {admin_office_filing_included:true,resident_consent_included:true,permit_filing_included:false},
+    protection_options: {existing_finish_protection_included:true},
+  });
+  expect(contractInclusionOptions({...quote,sectionDemolitionEnabled:false,sectionFinishEnabled:false},saved)).toEqual({
+    admin_tasks: {admin_office_filing_included:false,resident_consent_included:false,permit_filing_included:false},
+    protection_options: {existing_finish_protection_included:false},
+  });
 });

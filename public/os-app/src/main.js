@@ -23,7 +23,7 @@ import { mountPreliminaryEstimateView } from "./preliminary-estimate-view.js";
 import { mountWorkspaceView, matchesEstimateSearch, estimateStage } from "./workspace-view.js";
 import { createWorkspaceNavigation } from "./workspace-navigation.js";
 import { mountLegacyIssuedArchive } from "./legacy-issued-archive.js";
-import { estimateContractInclusions } from "./contract-estimate-inclusions.js";
+import { contractInclusionOptions } from "./contract-estimate-inclusions.js";
 import {mountProjectWorkflow} from './project-workflow-view.js';
 import { createContractSourceView } from "./contract-source-view.js";
 import { createEstimatePrint } from "./estimate-print.js";
@@ -576,39 +576,21 @@ function estimateOptionState(estimate) {
   return estimate?.inputs && typeof estimate.inputs === "object" ? estimate.inputs : estimate || {};
 }
 
-function defaultContractOptionsFromEstimate(estimate, options = {}) {
-  const state = estimateOptionState(estimate);
-  return {
-    ...options,
-    estimate_id: options.estimate_id || estimate?.id || null,
-    admin_tasks: {
-      admin_office_filing_included: state.demolitionConsentEnabled === true,
-      resident_consent_included: state.demolitionConsentEnabled === true,
-      permit_filing_included: state.demolitionPermitEnabled === true,
-      ...(options.admin_tasks || {}),
-    },
-    protection_options: {
-      existing_finish_protection_included: state.interiorProtectionEnabled === true,
-      ...(options.protection_options || {}),
-    },
-  };
-}
-
 function resolveContractOptionsForEstimate(options, estimate) {
-  const resolved=defaultContractOptionsFromEstimate(estimate,options||{});
-  const flags=estimateContractInclusions(estimateOptionState(estimate),{
-    adminOfficeIncluded:resolved.admin_tasks.admin_office_filing_included,
-    consentIncluded:resolved.admin_tasks.resident_consent_included,
-    permitIncluded:resolved.admin_tasks.permit_filing_included,
-    protectionIncluded:resolved.protection_options.existing_finish_protection_included,
-  });
-  return {...resolved,admin_tasks:{...resolved.admin_tasks,admin_office_filing_included:flags.adminOfficeIncluded,resident_consent_included:flags.consentIncluded,permit_filing_included:flags.permitIncluded},protection_options:{...resolved.protection_options,existing_finish_protection_included:flags.protectionIncluded}};
+  const saved = options || {};
+  const inclusions = contractInclusionOptions(estimateOptionState(estimate), saved);
+  return {
+    ...saved,
+    estimate_id: saved.estimate_id || estimate?.id || null,
+    admin_tasks: { ...saved.admin_tasks, ...inclusions.admin_tasks },
+    protection_options: { ...saved.protection_options, ...inclusions.protection_options },
+  };
 }
 
 function collectContractOptionsPayload() {
   const text = (id) => document.getElementById(id)?.value?.trim() || "";
-  const checked = (id) => document.getElementById(id)?.checked === true;
-  const consentIncluded = checked("residentConsentIncluded");
+  const estimate = selectedContractEstimate();
+  const saved = contractOptionsState?.estimate_id === estimate?.id ? contractOptionsState : null;
   return {
     contract_no: null,
     contract_info: {
@@ -628,14 +610,7 @@ function collectContractOptionsPayload() {
       title: text("siteManagerTitle") || null,
       phone: text("siteManagerPhone") || null,
     },
-    admin_tasks: {
-      admin_office_filing_included: consentIncluded,
-      resident_consent_included: consentIncluded,
-      permit_filing_included: checked("permitFilingIncluded"),
-    },
-    protection_options: {
-      existing_finish_protection_included: checked("existingFinishProtectionIncluded"),
-    },
+    ...contractInclusionOptions(estimateOptionState(estimate), saved || {}),
     item_options: {},
     notes: null,
   };

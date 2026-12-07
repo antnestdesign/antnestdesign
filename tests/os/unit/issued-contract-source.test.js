@@ -60,6 +60,21 @@ test("new contract snapshots use the registered contractor and a single customer
  expect(snapshot.contract_info.site_address).toBe(snapshot.parties.customer.address);
  expect(snapshot.contract_info.total_amount).toBe(78570000);
 });
+test("contract clauses honor the quote's inclusion switches, not outdated option values",async()=>{
+ const snapshot=await buildContractPackageSnapshot(head,{
+  contract_no:null,contract_info:{},customer_info:{},contractor_info:{},site_manager:{},
+  admin_tasks:{admin_office_filing_included:false,resident_consent_included:false,permit_filing_included:true},
+  protection_options:{existing_finish_protection_included:false},item_options:{},notes:null,
+ },null,{id:head,address:"Synthetic site",total_price:1500000,estimate_data:{inputs:{
+  sectionDemolitionEnabled:true,demolitionConsentEnabled:true,demolitionPermitEnabled:false,
+  sectionFinishEnabled:true,interiorProtectionEnabled:true,
+ }}});
+ expect(snapshot.clause_snapshot).toMatchObject({
+  contractor_admin_tasks:["관리사무소 공사신고","입주민 동의"],
+  customer_admin_tasks:["행위허가·신고 및 관계기관 절차"],
+  existing_finish_exclusion:null,
+ });
+});
 test("adapter uses only issued amounts and preserves adjustments without recalculation",()=>{
  const d=fixture(), before=JSON.stringify(d),e=issuedContractEstimate(d,head),q=e.estimate_data.customerQuote;
  expect(q.groups.reduce((n,g)=>n+g.total,0)).toBe(275000);expect(e.total_price).toBe(275000);

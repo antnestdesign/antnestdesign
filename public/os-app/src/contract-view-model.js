@@ -13,10 +13,6 @@ function contractOptionValue(path, fallback = "") {
   return value == null ? "" : String(value);
 }
 
-function contractOptionChecked(path) {
-  return contractNested(path, false) === true;
-}
-
 function areaM2Text(areaPyeong) {
   const area = Number(areaPyeong) || 0;
   return area ? `${(area * 3.3058).toFixed(2)}㎡` : "-";
@@ -48,7 +44,6 @@ function contractPackageSummary(item = {}) {
 function optionFields(estimate) {
   const fields = [];
   const setContractField = (id, value) => fields.push({ id, value, type: "value" });
-  const setContractChecked = (id, value) => fields.push({ id, value, type: "checked" });
   const issuedContractNo = contractPreviewState?.snapshot?.contract_no || contractOptionValue(["contract_no"]);
   const savedCustomerAddress=contractOptionValue(["customer_info", "customer_address"]);
   const customerAddress=savedCustomerAddress || estimate?.address || "";
@@ -70,12 +65,6 @@ function optionFields(estimate) {
   setContractField("siteManagerName", contractOptionValue(["site_manager", "name"]));
   setContractField("siteManagerTitle", contractOptionValue(["site_manager", "title"]));
   setContractField("siteManagerPhone", contractOptionValue(["site_manager", "phone"]));
-  setContractChecked("residentConsentIncluded", (
-    contractOptionChecked(["admin_tasks", "admin_office_filing_included"]) ||
-    contractOptionChecked(["admin_tasks", "resident_consent_included"])
-  ));
-  setContractChecked("permitFilingIncluded", contractOptionChecked(["admin_tasks", "permit_filing_included"]));
-  setContractChecked("existingFinishProtectionIncluded", contractOptionChecked(["protection_options", "existing_finish_protection_included"]));
   return fields;
 }
 return { contractPreviewState, contractPackagesState, allContractPackagesState, contractSelectedDocumentType, optionFields, areaM2Text, contractDocumentLabel, contractPackageSummary };

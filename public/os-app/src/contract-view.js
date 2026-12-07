@@ -100,17 +100,6 @@ function ensureContractPackagePanel() {
             <label>연락처<input id="siteManagerPhone" data-contract-field="site_manager_phone" type="tel" maxlength="30"></label>
           </div>
         </section>
-        <section class="contract-panel">
-          <div class="contract-panel-heading">
-            <h3>계약 옵션</h3>
-            <p>포함 여부는 기준 견적에서 변경합니다.</p>
-          </div>
-          <div class="contract-check-grid">
-            <label><input id="residentConsentIncluded" data-contract-check="resident_consent_included" type="checkbox">관리사무소 신고·입주민 동의 포함</label>
-            <label><input id="permitFilingIncluded" data-contract-check="permit_filing_included" type="checkbox">인허가 신고 포함</label>
-            <label><input id="existingFinishProtectionIncluded" data-contract-check="existing_finish_protection_included" type="checkbox">마감재 보양 포함</label>
-          </div>
-        </section>
         <div id="contractWriteActions" class="admin-action-row contract-actions">
           <button id="createContractPackageButton" type="button">계약 확정 및 저장</button>
         </div>
@@ -174,20 +163,14 @@ function setContractField(id, value) {
   if (node) node.value = value ?? "";
 }
 
-function setContractChecked(id, checked) {
-  const node = document.getElementById(id);
-  if (node) node.checked = checked === true;
-}
-
 function renderContractOptionsForm(estimate) {
   const editable = canEditContractPackageOptions();
   for (const field of model.optionFields(estimate)) {
-    if (field.type === "checked") setContractChecked(field.id, field.value);
-    else setContractField(field.id, field.value);
+    setContractField(field.id, field.value);
   }
   document.querySelectorAll("#contractOptionsForm input, #contractOptionsForm select, #contractOptionsForm textarea").forEach((node) => {
     if (node.readOnly) return;
-    node.disabled = !editable || node.hasAttribute("data-contract-check") || Boolean(contractPreviewState?.snapshot?.id);
+    node.disabled = !editable || Boolean(contractPreviewState?.snapshot?.id);
   });
   const actions = document.getElementById("contractWriteActions");
   if (actions) actions.hidden = !editable;
