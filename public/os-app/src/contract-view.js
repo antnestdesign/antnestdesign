@@ -1,5 +1,8 @@
 import { won, escapeHtml } from "./utils.js";
 
+export const CONTRACT_DOCUMENT_OUTPUT_HINT = "출력할 문서가 열려 있지 않습니다. 계약 기준 견적을 바꿔도 문서는 자동 발행되지 않습니다. 기존 발행본은 계약 문서 목록에서 PDF를 열고, 새 문서는 ‘계약서 작성’에서 확정·발행해 주세요.";
+const CONTRACT_SPEC_EMPTY = "계약 문서를 열면 품목별 공사사양이 표시됩니다.";
+
 export function createContractView({ document, model, permissions, selectedEstimate, formatDateTime }) {
   const { contractPreviewState, contractPackagesState, allContractPackagesState, contractSelectedDocumentType, contractDocumentLabel, contractPackageSummary } = model;
   const canViewContractPackage = () => permissions.view;
@@ -110,7 +113,7 @@ function ensureContractPackagePanel() {
           <h3>품목별 공사사양</h3>
           <p>견적에 포함된 품목과 선택 사양을 표시합니다.</p>
         </div>
-        <div id="contractSpecSnapshot" class="contract-spec-list">미리보기를 생성하면 품목별 공사사양이 표시됩니다.</div>
+        <div id="contractSpecSnapshot" class="contract-spec-list">${CONTRACT_SPEC_EMPTY}</div>
       </section>
       <section class="contract-panel">
         <div class="contract-panel-heading">
@@ -127,7 +130,7 @@ function ensureContractPackagePanel() {
           <button type="button" data-contract-print="SPEC">공사사양서 인쇄/PDF</button>
           <button type="button" data-contract-print="ALL">3종 일괄 인쇄/PDF</button>
         </div>
-        <div id="contractDocumentPreview" class="contract-document-preview">미리보기를 생성해 주세요.</div>
+        <div id="contractDocumentPreview" class="contract-document-preview">${CONTRACT_DOCUMENT_OUTPUT_HINT}</div>
       </section>
     </div>
   `;
@@ -275,7 +278,7 @@ function renderContractSpecSnapshot() {
         <td>${escapeHtml(spec.spec_version || "-")}</td>
       </tr>
     `).join("")}</tbody></table></div>`
-    : "미리보기를 생성하면 품목별 공사사양이 표시됩니다.";
+    : CONTRACT_SPEC_EMPTY;
 }
 
 function renderContractDocumentPreview() {
@@ -284,7 +287,7 @@ function renderContractDocumentPreview() {
   const documents = Array.isArray(contractPreviewState?.documents) ? contractPreviewState.documents : [];
   const previewDocument = documents.find((item) => item.document_type === contractSelectedDocumentType);
   if (!previewDocument) {
-    node.innerHTML = "미리보기를 생성해 주세요.";
+    node.textContent = CONTRACT_DOCUMENT_OUTPUT_HINT;
     return;
   }
   node.innerHTML = `

@@ -32,7 +32,7 @@ import { buildInternalRowsModel, buildStoredInternalSummaryModel, buildEstimateI
 import { purchaseOrderItems } from "./purchase-order.js";
 import { costSnapshotMap } from "./cost-snapshot.js";
 import { createContractViewModel } from "./contract-view-model.js";
-import { createContractView } from "./contract-view.js";
+import { CONTRACT_DOCUMENT_OUTPUT_HINT, createContractView } from "./contract-view.js";
 import { createContractPrint, CONTRACT_FIXED_TERM_LINES } from "./contract-print.js";
 import { createCostViewModel, percentText, hasDraft, marginDistribution, existingDraftCount } from "./cost-view-model.js";
 import { createCostView } from "./cost-view.js";
@@ -696,7 +696,7 @@ function renderContractPrintDocument(snapshot, documents = snapshot.contract_doc
 function renderContractPrintSheet(type = "ALL") {
   const snapshot = contractPreviewState?.snapshot;
   if (!contractPrint.hasPrintTarget() || !snapshot) {
-    alert("먼저 3종 문서 미리보기를 생성해 주세요.");
+    alert(CONTRACT_DOCUMENT_OUTPUT_HINT);
     return false;
   }
   return contractPrint.renderContractPrintSheet(type, snapshot, contractPreviewState.documents || []);

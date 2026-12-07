@@ -29,6 +29,10 @@ test("contract list and estimate lead; output, specs and archive follow the prev
   expect(admin.querySelector("#previewContractPackageButton,#saveContractOptionsButton")).toBeNull();
   expect(admin.querySelector("#contractOptionsForm input[type=checkbox]")).toBeNull();
   expect(admin.querySelector("#createContractPackageButton").disabled).toBe(true);
+  expect(admin.querySelector("#contractDocumentPreview").textContent).toContain("계약 기준 견적을 바꿔도 문서는 자동 발행되지 않습니다.");
+  expect(admin.querySelector("#contractDocumentPreview").textContent).toContain("기존 발행본은 계약 문서 목록에서 PDF를 열고");
+  expect(admin.querySelector("#contractDocumentPreview").textContent).toContain("‘계약서 작성’에서 확정·발행");
+  expect(admin.querySelector("#contractSpecSnapshot").textContent).toBe("계약 문서를 열면 품목별 공사사양이 표시됩니다.");
 });
 
 test("saved contract selection is a read and prefers the linked version", async () => {
