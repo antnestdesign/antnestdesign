@@ -86,7 +86,7 @@ test('opening a contract is clean; actual edits are dirty until reverted',async(
   expect(workflow.isDirty()).toBe(false);
 });
 
-test("contract revision import loads candidates only on demand and sends the reviewed revisions once",async()=>{
+test.each([false,true])("contract revision import sends reviewed revisions once (manual site review: %s)",async manualSite=>{
   mount();
   const basis={id:"v1",versionNo:1,supply:1000000,vat:100000,total:1100000};
   const overview={project:{id:"existing"},estimateId:"estimate",basis,versions:[basis],stage:"started",
@@ -95,8 +95,9 @@ test("contract revision import loads candidates only on demand and sends the rev
   const request=vi.fn(async(path,options)=>{
     if(path.endsWith("/workflow"))return overview;
     if(options?.method==="POST")return {estimateId:"estimate",versionNo:2};
-    return {estimateId:"estimate",revision:"4",basisVersionId:"v1",basisNo:1,basisSupply:1000000,nextVersion:2,
-      candidates:[{id:"saved",projectName:"Same site",supply:1300000,revision:"5"}]};
+    return {estimateId:"estimate",revision:"4",basisVersionId:"v1",basisNo:1,basisSupply:1000000,nextVersion:2,targetProjectName:"Existing contract",
+      candidates:[{id:"saved",projectName:"Same site",supply:1300000,revision:"5",siteReviewRequired:manualSite},
+        {id:"other",projectName:"Other saved quote",supply:1400000,revision:"1",siteReviewRequired:manualSite}]};
   });
   const workflow=mountProjectWorkflow({document,request,role:()=>"admin",onBusy:vi.fn(),onOpenDraft:openDraft});
   await workflow.open("existing");
@@ -108,9 +109,21 @@ test("contract revision import loads candidates only on demand and sends the rev
   picker.value="saved";picker.dispatchEvent(new Event("change",{bubbles:true}));
   expect(details.querySelector("output").textContent).toContain("+300,000원");
   expect(workflow.isDirty()).toBe(false);
+  const acknowledgement=details.querySelector('[name="siteConfirmed"]');
+  if(manualSite){
+    expect(acknowledgement.required).toBe(true);
+    expect(details.querySelector("[data-estimate-site-comparison]").textContent).toContain("Existing contract / 가져올 견적: Same site");
+    expect(details.querySelector("button").disabled).toBe(true);
+    acknowledgement.click();
+    expect(details.querySelector("button").disabled).toBe(false);
+    picker.value="other";picker.dispatchEvent(new Event("change",{bubbles:true}));
+    expect(acknowledgement.checked).toBe(false);
+    expect(details.querySelector("button").disabled).toBe(true);
+    picker.value="saved";picker.dispatchEvent(new Event("change",{bubbles:true}));acknowledgement.click();
+  }else expect(acknowledgement.disabled).toBe(true);
   details.querySelector("button").click();
   await vi.waitFor(()=>expect(openDraft).toHaveBeenCalledWith("estimate",true));
   const writes=request.mock.calls.filter(([,options])=>options?.method==="POST");
   expect(writes).toHaveLength(1);
-  expect(JSON.parse(writes[0][1].body)).toEqual({sourceId:"saved",sourceRevision:"5",estimateRevision:"4",basisVersionId:"v1",requestId:expect.any(String)});
+  expect(JSON.parse(writes[0][1].body)).toEqual({sourceId:"saved",sourceRevision:"5",estimateRevision:"4",basisVersionId:"v1",requestId:expect.any(String),...(manualSite?{siteConfirmed:true}:{})});
 });

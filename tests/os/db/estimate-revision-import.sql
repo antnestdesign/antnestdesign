@@ -10,10 +10,12 @@ DECLARE
   invalid_source uuid; docs jsonb; doc_bytes bytea:=convert_to('%PDF-1.4 synthetic test bytes'||repeat('0',1024),'utf8');
   item_id uuid:=gen_random_uuid(); item_version uuid:=gen_random_uuid(); item_line uuid:=gen_random_uuid();
   frozen jsonb:='{"engine":"estimate-item-v1"}'::jsonb;
+  manual_source uuid; unmatched_phone uuid; v3 uuid; v3_before jsonb; manual_before jsonb; new_rev public.estimates;
 BEGIN
   IF current_database()<>'and_os_revision_import_pg17' THEN RAISE EXCEPTION 'Dedicated local test database required'; END IF;
   IF has_function_privilege('authenticated','public.and_os_import_estimate_revision(uuid,uuid,uuid,bigint,bigint,uuid,uuid)','EXECUTE')
-    OR has_function_privilege('anon','public.and_os_estimate_revision_sources(uuid,uuid)','EXECUTE') THEN
+    OR has_function_privilege('authenticated','public.and_os_import_estimate_revision(uuid,uuid,uuid,bigint,bigint,uuid,uuid,boolean)','EXECUTE')
+    OR has_function_privilege('anon','public.and_os_estimate_revision_review_sources(uuid,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Revision imports are exposed outside of the service role';
   END IF;
   PERFORM set_config('request.jwt.claim.role','service_role',true);
@@ -29,7 +31,7 @@ BEGIN
   PERFORM set_config('request.and_os_5b','',true);
 
   payload:=jsonb_build_object('project_name','Synthetic site','client_name','Synthetic client','phone','010-0000-0000',
-    'address','Test apartment 101','area_pyeong',34,'status','견적','total_price',1000000,'cost_total',600000,'margin_rate',40,
+    'address','','area_pyeong',34,'status','견적','total_price',1000000,'cost_total',600000,'margin_rate',40,
     'estimate_data','{"inputs":{},"costTotal":600000,"total":1000000,"customerQuote":{"total":1000000,"groups":[{"label":"철거","total":1000000,"items":[{"name":"Original work","amount":1000000}]}]}}'::jsonb);
   target:=(public.and_os_save_estimate(admin_id,NULL,NULL,payload)->>'id')::uuid;
   basis:=(public.and_os_preliminary_command(admin_id,target,'confirm',1,gen_random_uuid(),public.and_os_preliminary_fingerprint(target),site)->>'versionId')::uuid;
@@ -53,7 +55,7 @@ BEGIN
   SELECT to_jsonb(p) INTO package_before FROM public.contract_package_snapshots p WHERE id=pkg;
   SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) INTO documents_before FROM public.contract_document_versions d WHERE package_id=pkg;
 
-  payload:=payload||jsonb_build_object('project_name','Synthetic site revised','total_price',1300000,'cost_total',800000,'margin_rate',30,
+  payload:=payload||jsonb_build_object('total_price',1300000,'cost_total',800000,'margin_rate',30,
     'estimate_data','{"inputs":{"managementDiscount":"50000"},"costTotal":800000,"total":1300000,"customerQuote":{"total":1300000,"groups":[{"label":"철거","total":1300000,"items":[{"name":"Revised work","amount":1350000},{"name":"할인금액","amount":-50000,"managementDiscount":true}]}]}}'::jsonb);
   PERFORM set_config('and_os.item_builder','on',true);
   INSERT INTO public.estimate_item_templates(id,draft_config,updated_by) VALUES(item_id,'{}',admin_id);
@@ -143,6 +145,63 @@ BEGIN
        IS DISTINCT FROM documents_before THEN RAISE EXCEPTION 'Source, V1, signed amount or issued PDFs changed'; END IF;
   IF (SELECT count(*) FROM public.os_audit_logs WHERE action='ESTIMATE_FLOW_REVISION_IMPORTED' AND target_id=target::text)<>1 THEN
     RAISE EXCEPTION 'Missing or duplicate import audit entry';
+  END IF;
+
+  SELECT revision INTO target_revision FROM public.estimates WHERE id=target;
+  result:=public.and_os_preliminary_command(admin_id,target,'revise',target_revision,gen_random_uuid(),NULL,site);
+  v3:=(public.and_os_preliminary_command(admin_id,target,'confirm',(result->>'revision')::bigint,gen_random_uuid(),
+    public.and_os_preliminary_fingerprint(target),site)->>'versionId')::uuid;
+  SELECT to_jsonb(v) INTO v3_before FROM public.preliminary_estimate_versions v WHERE id=v3;
+  SELECT revision INTO target_revision FROM public.estimates WHERE id=target;
+  payload:=payload||jsonb_build_object('project_name','Synthetic site contract revision A',
+    'estimate_data',(payload->'estimate_data')-'itemBuilder','phone','01000000000');
+  manual_source:=(public.and_os_save_estimate(admin_id,NULL,NULL,payload)->>'id')::uuid;
+  unmatched_phone:=(public.and_os_save_estimate(admin_id,NULL,NULL,payload||'{"phone":"01000000001"}'::jsonb)->>'id')::uuid;
+  SELECT to_jsonb(s) INTO manual_before FROM public.estimates s WHERE id=manual_source;
+  result:=public.and_os_estimate_revision_review_sources(admin_id,site);
+  IF (result->>'nextVersion')::int<>4 OR result->>'targetProjectName'<>'Synthetic site'
+    OR NOT EXISTS(SELECT FROM jsonb_array_elements(result->'candidates') c
+      WHERE c->>'id'=manual_source::text AND c->'siteReviewRequired'='true'::jsonb)
+    OR EXISTS(SELECT FROM jsonb_array_elements(result->'candidates') c
+      WHERE c->>'id' IN (unmatched_phone::text,other_estimate::text,invalid_source::text)) THEN
+    RAISE EXCEPTION 'Wrong candidates for manual site review: %',result;
+  END IF;
+  BEGIN
+    PERFORM public.and_os_import_estimate_revision(admin_id,site,manual_source,1,target_revision,basis,gen_random_uuid());
+    RAISE EXCEPTION 'Legacy RPC bypassed site review';
+  EXCEPTION WHEN check_violation THEN IF SQLERRM<>'revision_import_site_confirmation_required' THEN RAISE; END IF; END;
+  BEGIN
+    PERFORM public.and_os_import_estimate_revision(manager_id,site,manual_source,1,target_revision,basis,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Manager bypassed site review';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.and_os_import_estimate_revision(admin_id,site,unmatched_phone,1,target_revision,basis,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Acknowledgement bypassed identity check';
+  EXCEPTION WHEN check_violation THEN IF SQLERRM<>'revision_import_source_mismatch' THEN RAISE; END IF; END;
+  BEGIN
+    PERFORM public.and_os_import_estimate_revision(admin_id,site,other_estimate,2,target_revision,basis,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Acknowledgement bypassed project scope';
+  EXCEPTION WHEN check_violation THEN IF SQLERRM<>'revision_import_source_mismatch' THEN RAISE; END IF; END;
+  result:=public.and_os_import_estimate_revision(admin_id,site,manual_source,1,target_revision,basis,gen_random_uuid(),true);
+  SELECT * INTO STRICT new_rev FROM public.estimates WHERE id=target;
+  IF public.and_os_revision_source_requires_site_review(
+    jsonb_populate_record(NULL::public.estimates,manual_before||'{"address":"Unit 102"}'::jsonb),
+    jsonb_populate_record(new_rev,'{"address":"Unit 101"}'::jsonb)) THEN
+    RAISE EXCEPTION 'Different known addresses were eligible for manual site review';
+  END IF;
+  IF new_rev.confirmation_state<>'revising' OR new_rev.draft_version<>4 OR new_rev.latest_confirmation_id<>v3
+    OR new_rev.project_name<>'Synthetic site' OR new_rev.total_price<>1300000 THEN
+    RAISE EXCEPTION 'Wrong imported V4 draft: %',result;
+  END IF;
+  IF NOT EXISTS(SELECT FROM public.os_audit_logs WHERE action='ESTIMATE_FLOW_REVISION_IMPORTED' AND target_id=target::text
+    AND after_data->>'source_id'=manual_source::text AND after_data->'site_match_admin_confirmed'='true'::jsonb) THEN
+    RAISE EXCEPTION 'Administrator site confirmation was not audited';
+  END IF;
+  IF (SELECT to_jsonb(s) FROM public.estimates s WHERE id=manual_source) IS DISTINCT FROM manual_before
+    OR (SELECT to_jsonb(v) FROM public.preliminary_estimate_versions v WHERE id=v3) IS DISTINCT FROM v3_before
+    OR (SELECT to_jsonb(p) FROM public.projects p WHERE id=site) IS DISTINCT FROM project_before
+    OR (SELECT to_jsonb(p) FROM public.contract_package_snapshots p WHERE id=pkg) IS DISTINCT FROM package_before THEN
+    RAISE EXCEPTION 'Manual import changed original records';
   END IF;
 END $$;
 

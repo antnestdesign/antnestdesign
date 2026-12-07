@@ -21,6 +21,9 @@ function failure(error: unknown) {
   if (/revision_import_unavailable|preliminary_revision_exists/.test(message)) {
     return errorResponse(new ApiError(409, "이미 작성 중인 수정본이 있거나 이 계약은 가져올 수 있는 상태가 아닙니다."));
   }
+  if (message.includes("revision_import_site_confirmation_required")) {
+    return errorResponse(new ApiError(409, "관리자가 같은 현장임을 확인한 뒤 가져와 주세요."));
+  }
   if (/revision_import_source_mismatch|revision_import_invalid_source/.test(message)) {
     return errorResponse(new ApiError(409, "같은 고객·현장의 저장 견적과 금액을 확인해 주세요."));
   }
@@ -32,7 +35,7 @@ function failure(error: unknown) {
 export async function GET(request: NextRequest, route: Route) {
   try {
     const actor = await actorFor(request, route, "project");
-    const data = await supabaseFetch("/rest/v1/rpc/and_os_estimate_revision_sources", { method: "POST", body: JSON.stringify(actor) });
+    const data = await supabaseFetch("/rest/v1/rpc/and_os_estimate_revision_review_sources", { method: "POST", body: JSON.stringify(actor) });
     return json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return failure(error); }
 }
@@ -43,7 +46,9 @@ export async function POST(request: NextRequest, route: Route) {
     const body = await request.json();
     const fields = ["sourceId", "sourceRevision", "estimateRevision", "basisVersionId", "requestId"];
     if (!body || typeof body !== "object" || Array.isArray(body)
-      || Object.keys(body).length !== fields.length || !fields.every(field => Object.hasOwn(body, field))) {
+      || Object.keys(body).some(field => field !== "siteConfirmed" && !fields.includes(field))
+      || !fields.every(field => Object.hasOwn(body, field))
+      || (Object.hasOwn(body, "siteConfirmed") && typeof body.siteConfirmed !== "boolean")) {
       throw new ApiError(400, "가져올 견적과 계약 기준을 확인해 주세요.");
     }
     const revision = (value: unknown) => {
@@ -55,6 +60,7 @@ export async function POST(request: NextRequest, route: Route) {
     return json(await supabaseFetch("/rest/v1/rpc/and_os_import_estimate_revision", { method: "POST", body: JSON.stringify({
       ...actor, p_source: assertEstimateId(body.sourceId), p_source_revision: revision(body.sourceRevision),
       p_estimate_revision: revision(body.estimateRevision), p_basis: assertEstimateId(body.basisVersionId), p_request: assertEstimateId(body.requestId),
+      p_site_confirmed: body.siteConfirmed === true,
     }) }), { status: 201 });
   } catch (error) { return failure(error); }
 }

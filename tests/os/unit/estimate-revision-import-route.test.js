@@ -32,7 +32,16 @@ test("only reviewed ids and revisions reach the atomic RPC", async () => {
   const [path, options] = fixture.rpc.mock.calls[0];
   expect(path).toBe("/rest/v1/rpc/and_os_import_estimate_revision");
   expect(JSON.parse(options.body)).toEqual({p_actor:"10000000-0000-4000-8000-000000000001",p_project:project,
-    p_source:input.sourceId,p_source_revision:1,p_estimate_revision:2,p_basis:input.basisVersionId,p_request:input.requestId});
+    p_source:input.sourceId,p_source_revision:1,p_estimate_revision:2,p_basis:input.basisVersionId,p_request:input.requestId,
+    p_site_confirmed:false});
+});
+
+test("site review uses the dedicated candidate RPC and accepts only a boolean acknowledgement", async () => {
+  expect((await GET(new Request("http://localhost"),params)).status).toBe(200);
+  expect(fixture.rpc.mock.calls[0][0]).toBe("/rest/v1/rpc/and_os_estimate_revision_review_sources");
+  expect((await run({...input,siteConfirmed:"true"})).status).toBe(400);
+  expect((await run({...input,siteConfirmed:true})).status).toBe(201);
+  expect(JSON.parse(fixture.rpc.mock.calls[1][1].body).p_site_confirmed).toBe(true);
 });
 
 test("blocks staff, read-only mode and arbitrary price overrides before write", async () => {
