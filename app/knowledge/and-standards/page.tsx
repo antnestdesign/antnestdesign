@@ -89,16 +89,96 @@ export default function AndStandardsPage() {
   return (
     <main className="min-h-screen bg-[#F3F0EB] text-[#4A433D]">
       <Header />
-      <header className="mx-auto max-w-[1240px] px-5 pb-16 pt-36 md:px-16 md:pb-24 md:pt-48 lg:max-w-7xl lg:px-16 lg:pb-16 xl:px-16">
+      <header className="mx-auto max-w-[1240px] px-5 pb-11 pt-36 md:px-16 md:pb-24 md:pt-48 lg:max-w-7xl lg:px-16 lg:pb-16 xl:px-16">
         <p className="text-[10px] uppercase tracking-[0.35em] text-neutral-500 md:text-xs">
           ANTNEST DESIGN
         </p>
         <h1 className="mt-6 text-4xl font-light tracking-[-0.035em] md:text-[56px]">
           AND STANDARD
         </h1>
+        <a
+          href="#standard-articles"
+          className="mt-6 inline-block rounded-sm border-b border-[#675B56]/40 pb-1 text-[13px] leading-6 text-[#675B56] hover:border-[#675B56] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#675B56] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F3F0EB] md:text-sm"
+        >
+          STANDARD 목록 바로 보기 ↓
+        </a>
       </header>
 
-      <section className="mx-auto grid max-w-[1240px] gap-16 px-5 pb-32 md:px-16 md:pb-48 lg:max-w-7xl lg:grid-cols-3 lg:gap-x-8 lg:gap-y-16 lg:px-16 xl:px-16">
+      <section
+        aria-labelledby="standard-introduction-title"
+        className="mx-auto max-w-[1240px] px-5 pb-13 md:px-16 md:pb-20 lg:grid lg:max-w-7xl lg:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-x-12 lg:px-16 xl:grid-cols-[minmax(0,1fr)_minmax(0,680px)] xl:gap-x-20 xl:px-16"
+      >
+        <h2
+          id="standard-introduction-title"
+          className="text-3xl font-light leading-[1.3] tracking-[-0.025em] break-keep lg:text-[38px]"
+        >
+          우리는 왜{" "}
+          <br className="hidden lg:block" />
+          인테리어를 하는가.
+        </h2>
+        <div className="mt-6 max-w-[680px] space-y-6 text-base leading-[30px] text-neutral-600 break-keep lg:mt-0 lg:space-y-7 lg:leading-8">
+          <div className="space-y-2.5">
+            <p>앞으로 7년, 혹은 10년 이상을 살아갈 집.</p>
+            <p>
+              우리가 적지 않은 비용을 들여 인테리어를 하는 이유는 나와 내 가족에게
+              가장 잘 맞는 공간을 만들기 위해서일 것입니다.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <p className="font-medium">
+              그런데 정작 그 집을 만드는 기준은 왜 다른 사람들의 평균이어야 할까요.
+            </p>
+            <p>
+              국민템이라 불리는 자재, 유행하는 디자인, 평당 얼마라는 가격. 가족마다
+              살아가는 방식이 다른데 집을 만드는 기준은 너무나 비슷합니다.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <p>
+              우리는 비스포크라는 이름으로 가전제품 하나도 자신의 취향에 맞추려
+              합니다. 그렇다면 집 전체를 우리 가족에게 맞추는 인테리어야말로 가장
+              본질적인 비스포크가 아닐까요.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <p>
+              평당 가격으로 예산을 가늠할 수는 있지만, 우리 가족에게 무엇이
+              필요한지까지 알 수는 없습니다. 중요한 것은 한정된 예산을 무엇을 위해,
+              어디에 사용하는가입니다.
+            </p>
+            <p>
+              자재와 시공 방법 역시 당장의 비용뿐 아니라 앞으로 오랜 시간 사용할
+              공간이라는 관점에서 선택해야 합니다.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <p>
+              우리가 빛의 방향부터 재료의 질감, 가구의 깊이, 보이지 않는 곳의 시공
+              방법까지 고민하는 이유는 그 선택이 누군가의 오랜 일상이 되기
+              때문입니다.
+            </p>
+            <p className="font-medium">
+              우리가 정립하고자 하는 것은 모든 집을 같은 모습으로 만드는 기준이
+              아니라, 서로 다른 집을 제대로 만들기 위한 판단의 기준입니다.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <p>
+              <strong className="font-medium text-[#4A433D]">AND STANDARD.</strong>
+            </p>
+            <p>
+              당신과 당신의 가족이 살아갈 집을 만들기 위해, 우리가 고민하는
+              것들입니다.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="standard-articles"
+        aria-label="AND STANDARD 콘텐츠 목록"
+        className="mx-auto grid max-w-[1240px] scroll-mt-24 gap-16 px-5 pb-32 md:scroll-mt-28 md:px-16 md:pb-48 lg:max-w-7xl lg:grid-cols-3 lg:gap-x-8 lg:gap-y-16 lg:px-16 xl:px-16"
+      >
         {standards.map((standard) => (
           <article key={standard.number} className="lg:flex">
             <Link
