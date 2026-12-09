@@ -115,8 +115,7 @@ function renderInternalTradeDetails(group) {
 function renderAdminInternalPrint(estimate, model, { detailed = false } = {}) {
   const sheet = document.getElementById("printQuoteSheet");
   if (!sheet || !estimate || !model) return;
-  const { groups, totals: { totalCustomer, totalCost, totalProfit, totalMarginRate } } = model;
-  const discount = separateQuoteDiscount(estimate.customerQuote)?.groups?.find(group=>group.label===QUOTE_DISCOUNT_LABEL);
+  const { groups, discountAmount, totals: { totalCustomer, totalCost, totalProfit, totalMarginRate } } = model;
   sheet.innerHTML = `
     <header>
       <p>내부견적(${detailed ? "상세" : "간이"})</p>
@@ -141,7 +140,7 @@ function renderAdminInternalPrint(estimate, model, { detailed = false } = {}) {
           </tr>
           ${detailed ? renderInternalTradeDetails(group) : ""}
         `).join("")}
-        ${discount?`<tr class="quote-discount-row"><td>${QUOTE_DISCOUNT_LABEL}</td><td>${customerWon(discount.total)}</td><td>—</td><td>—</td><td>—</td></tr>`:""}
+        ${discountAmount?`<tr class="quote-discount-row"><td>${QUOTE_DISCOUNT_LABEL}</td><td>${customerWon(discountAmount)}</td><td>—</td><td>—</td><td>—</td></tr>`:""}
         <tr>
           <td>총계</td>
           <td>${customerWon(totalCustomer)}</td>

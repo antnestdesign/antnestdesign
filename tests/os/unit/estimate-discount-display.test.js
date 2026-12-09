@@ -4,6 +4,7 @@ import { applyManagementFinancials } from "../../../app/api/os/estimates/_lib/ma
 import { customerQuoteProjection, separateQuoteDiscount } from "../../../public/os-app/src/customer-quote.js";
 import { createEstimatePrint } from "../../../public/os-app/src/estimate-print.js";
 import { createEstimateView } from "../../../public/os-app/src/estimate-view.js";
+import { buildEstimateInternalViewModel } from "../../../public/os-app/src/estimate-view-model.js";
 
 const won = value => `${value.toLocaleString("ko-KR")}원`;
 const legacy = () => ({
@@ -53,4 +54,31 @@ test("the quote screen and both customer prints show one discount row", () => {
     expect(discountRows[0].textContent).not.toContain("할인금액공사");
     expect(sheet.querySelector("footer strong").textContent).toBe("20,000원");
   }
+});
+
+test.each(["legacy group", "separate group"])("internal outputs use the saved net total with a %s discount", layout => {
+  const {document}=new JSDOM('<table><tbody id="adminQuoteRows"></tbody></table><div id="adminQuoteGroupTotals"></div><div id="printQuoteSheet"></div>').window;
+  const deps={document,customerWon:won,formatDateTime:String,printGroupLabels:{}};
+  const customerQuote=layout==="legacy group" ? legacy() : separateQuoteDiscount(legacy());
+  const estimate={total:20000,costTotal:12000,customerQuote,internalDetails:[
+    {group:"finish",item:"준공 청소",cost:12000,customerRevenue:30000},
+  ]};
+  const before=structuredClone(estimate);
+  const model=buildEstimateInternalViewModel(estimate,{groupLabels:{finish:"기타"},groupOrder:["기타"],markupRate:(profit,cost)=>profit/cost});
+  expect(model.groups[0].customer).toBe(30000);
+  expect(model.totals).toMatchObject({totalCustomer:20000,totalCost:12000,totalProfit:8000});
+
+  const print=createEstimatePrint(deps);
+  for (const method of ["renderAdminInternalPrint","renderAdminDetailPrint"]) {
+    print[method](estimate,model);
+    expect(document.querySelectorAll("#printQuoteSheet .quote-discount-row")).toHaveLength(1);
+    expect(document.querySelector("#printQuoteSheet .quote-discount-row td:nth-child(2)").textContent).toBe("-10,000원");
+    const total=document.querySelector("#printQuoteSheet > table > tbody > tr:last-child");
+    expect(total.cells[1].textContent).toBe("20,000원");
+    expect(total.cells[3].textContent).toBe("8,000원");
+  }
+  createEstimateView(deps).renderAdminMarginTable(model);
+  expect(document.querySelector("#adminQuoteRows .quote-total-row td:nth-child(2)").textContent).toBe("20,000원");
+  expect(document.querySelectorAll("#adminQuoteRows .quote-discount-row")).toHaveLength(1);
+  expect(estimate).toEqual(before);
 });

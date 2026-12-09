@@ -1,5 +1,6 @@
 import { moneyAmount } from "./utils.js";
 import { buildAdminMarginGroups, internalDetailCustomerAmount, storedEstimateSummary, buildEstimateDiagnostics } from "./estimate-summary.js";
+import { QUOTE_DISCOUNT_LABEL, separateQuoteDiscount } from "./customer-quote.js";
 
 export function buildInternalRowsModel(details) {
   return details.map((item) => ({ ...item, viewProfit: item.cost===null?null:item.customerRevenue - item.cost }));
@@ -30,12 +31,17 @@ export function buildEstimateInternalViewModel(estimate, options) {
       return { ...detail, view: { customer, cost, profit, marginRate:cost===null?null:options.markupRate(profit, cost) } };
     }),
   }));
-  const totalCustomer = groups.reduce((sum, group) => sum + group.customer, 0);
+  const discountAmount = separateQuoteDiscount(estimate.customerQuote)?.groups?.find(group => group.label === QUOTE_DISCOUNT_LABEL && group.total < 0)?.total ?? 0;
+  // Work detail is before discount; the saved customer total already includes it.
+  const totalCustomer = discountAmount && Number.isFinite(estimate.customerQuote?.total)
+    ? summary.customerTotal
+    : groups.reduce((sum, group) => sum + group.customer, 0) + discountAmount;
   const totalCost = groups.reduce((sum, group) => sum + group.cost, 0);
   const totalProfit = totalCustomer - totalCost;
   return {
     summary,
     groups,
+    discountAmount,
     diagnostics: options.canViewInternal ? buildEstimateDiagnostics(estimate, summary, options) : [],
     totals: { totalCustomer, totalCost:estimate.costIncomplete?null:totalCost, totalProfit:estimate.costIncomplete?null:totalProfit, totalMarginRate:estimate.costIncomplete?null:options.markupRate(totalProfit, totalCost) },
   };

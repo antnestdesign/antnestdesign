@@ -285,6 +285,13 @@ function renderAdminMarginTable(model) {
     rows.appendChild(row);
   }
 
+  if (model.discountAmount) {
+    const discountRow = document.createElement("tr");
+    discountRow.className = "quote-discount-row";
+    discountRow.innerHTML = `<td>${QUOTE_DISCOUNT_LABEL}</td><td>${customerWon(model.discountAmount)}</td><td>—</td><td>—</td><td>—</td>`;
+    rows.appendChild(discountRow);
+  }
+
   const { totalCustomer, totalCost, totalProfit, totalMarginRate } = model.totals;
   const totalRow = document.createElement("tr");
   totalRow.className = "quote-total-row";
