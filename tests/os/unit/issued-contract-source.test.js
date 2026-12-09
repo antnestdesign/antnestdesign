@@ -91,6 +91,10 @@ test("reuses 48 clauses and payment schedule with exact supply VAT and gross",as
  expect(JSON.stringify(docs)).not.toMatch(/internal|costSnapshot|profit|margin|private/);
  const dom=new JSDOM('<div id="printContractSheet"></div>');const print=createContractPrint({document:dom.window.document,formatDateTime:v=>v});
  const html=print.renderContractPrintDocument(s,docs);expect(html).toContain("275,000원");expect(html).toContain("250,000원");expect(html).toContain("25,000원");expect(html).toContain("VAT 포함");
+ expect(html).toContain("할인금액");
+ expect(s.estimate_snapshot.customer_quote.groups.at(-1)).toMatchObject({label:"할인금액",total:-200});
+ expect(print.renderContractQuotePrint(s)).toContain('class="quote-discount-row"');
+ expect(s.spec_snapshot.some(item=>item.item_name==="할인금액")).toBe(false);
 });
 test.each([undefined,"BAD","OFF","READ_ONLY"])("%s blocks new writes before DB",async mode=>{
  vi.stubEnv("AND_OS_PROJECT_FOUNDATION_MODE",mode);const r=await contractSourceRoute(new Request("http://localhost/api/os/test",{method:"POST",body:JSON.stringify({})}),head);

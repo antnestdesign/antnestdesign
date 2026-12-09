@@ -1,6 +1,6 @@
 import { won as formatWon, escapeHtml } from "./utils.js";
 import { renderCustomerQuoteRows } from "./document-print.js";
-import { customerQuoteProjection } from "./customer-quote.js";
+import { customerQuoteProjection, QUOTE_DISCOUNT_LABEL, separateQuoteDiscount } from "./customer-quote.js";
 import { COUNTERTOP_LIFTING_NOTICE, normalizeLiftingNotice } from "./lifting-notice.js";
 const won=value=>value==null?'—':formatWon(value);
 const percent=value=>value==null?'—':`${(value*100).toFixed(1)}%`;
@@ -9,7 +9,7 @@ export function createEstimatePrint({ document, customerWon, formatDateTime, pri
 function renderPrintQuote(quote, { mode = "detail" } = {}) {
   const sheet = document.getElementById("printQuoteSheet");
   if (!sheet || !quote) return;
-  quote=customerQuoteProjection(quote);
+  quote=customerQuoteProjection(separateQuoteDiscount(quote));
   const summary = mode === "customer-summary";
   const isLiftingNotice = item => normalizeLiftingNotice(item.name).trim() === COUNTERTOP_LIFTING_NOTICE;
   const separateLifting = summary && quote.groups.some(group => group.items.some(isLiftingNotice));
@@ -81,7 +81,7 @@ function renderCustomerSummaryRows(groups) {
   if (!groups.length) return '<tbody><tr><td colspan="2">표시할 견적 항목이 없습니다.</td></tr></tbody>';
   // Existing customer groups own both ordering and calculated subtotals.
   return `<tbody>${groups.map(group => `<tr>
-    <td>${escapeHtml(printGroupLabels[group.label] || `${group.label}공사`)}</td>
+    <td>${escapeHtml(group.label === QUOTE_DISCOUNT_LABEL ? QUOTE_DISCOUNT_LABEL : printGroupLabels[group.label] || `${group.label}공사`)}</td>
     <td class="document-number">${escapeHtml(group.totalText || customerWon(group.total))}</td>
   </tr>`).join("")}</tbody>`;
 }
@@ -116,6 +116,7 @@ function renderAdminInternalPrint(estimate, model, { detailed = false } = {}) {
   const sheet = document.getElementById("printQuoteSheet");
   if (!sheet || !estimate || !model) return;
   const { groups, totals: { totalCustomer, totalCost, totalProfit, totalMarginRate } } = model;
+  const discount = separateQuoteDiscount(estimate.customerQuote)?.groups?.find(group=>group.label===QUOTE_DISCOUNT_LABEL);
   sheet.innerHTML = `
     <header>
       <p>내부견적(${detailed ? "상세" : "간이"})</p>
@@ -140,6 +141,7 @@ function renderAdminInternalPrint(estimate, model, { detailed = false } = {}) {
           </tr>
           ${detailed ? renderInternalTradeDetails(group) : ""}
         `).join("")}
+        ${discount?`<tr class="quote-discount-row"><td>${QUOTE_DISCOUNT_LABEL}</td><td>${customerWon(discount.total)}</td><td>—</td><td>—</td><td>—</td></tr>`:""}
         <tr>
           <td>총계</td>
           <td>${customerWon(totalCustomer)}</td>

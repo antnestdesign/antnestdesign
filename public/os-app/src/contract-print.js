@@ -1,5 +1,6 @@
 import { escapeHtml } from "./utils.js";
 import { renderCustomerQuoteRows } from "./document-print.js";
+import { QUOTE_DISCOUNT_LABEL } from "./customer-quote.js";
 import { normalizeLiftingNotice } from "./lifting-notice.js";
 import { contractPrintValue, contractPrintMoney, contractPrintInfo, normalizeContractPaymentSchedule } from "./contract-view-model.js";
 
@@ -363,11 +364,15 @@ function renderContractDefinitionTable(rows) {
 }
 
 function renderContractAmountTable(info) {
+  const discount = info.customerQuote.groups?.find(group => group.label === QUOTE_DISCOUNT_LABEL && group.total < 0);
+  const discountRows = discount ? [[[QUOTE_DISCOUNT_LABEL, contractPrintMoney(discount.total)], ["비고", "견적 공급가액에 반영"]]] : [];
   if (info.issuedVersion) return renderContractDefinitionTable([
+    ...discountRows,
     [["공급가액", contractPrintMoney(info.supplyAmount)], ["부가가치세", contractPrintMoney(info.vatAmount)]],
     [["총 계약금액", `${contractPrintMoney(info.totalAmount)} (VAT 포함)`], ["비고", "발행 견적 기준"]],
   ]);
   return renderContractDefinitionTable([
+    ...discountRows,
     [["공급가액", contractPrintMoney(info.totalAmount)], ["부가가치세", "별도"]],
     [["총 계약금액", `${contractPrintMoney(info.totalAmount)} (VAT 별도)`], ["비고", "-"]],
   ]);

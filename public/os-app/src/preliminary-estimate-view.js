@@ -1,4 +1,5 @@
 import { won } from "./utils.js";
+import { QUOTE_DISCOUNT_LABEL, separateQuoteDiscount } from "./customer-quote.js";
 
 const TRADES = [
   ["Demolition", "철거·인허가", ["철거"], ["demolitionSummary"]],
@@ -146,7 +147,10 @@ export function mountPreliminaryEstimateView({ document, getContext, onPrint }) 
   incompleteNotice.className = sourceNotice.className;
   incompleteNotice.setAttribute("role", "status");
   incompleteNotice.hidden = true;
-  overview.append(incompleteNotice, sourceNotice);
+  const discountNotice = document.createElement("p");
+  discountNotice.className = sourceNotice.className;
+  discountNotice.hidden = true;
+  overview.append(discountNotice, incompleteNotice, sourceNotice);
   const actions = document.createElement("div");
   actions.className = "preliminary-actions";
   for (const id of ["saveEstimateButton", "saveAsNewEstimateButton"]) {
@@ -172,8 +176,11 @@ export function mountPreliminaryEstimateView({ document, getContext, onPrint }) 
 
   function update() {
     const { estimate, editingId, storedSnapshot = false, calculationFailed = false, confirmation = estimate?.confirmation } = getContext();
-    const groups = estimate?.customerQuote?.groups || [];
+    const groups = separateQuoteDiscount(estimate?.customerQuote)?.groups || [];
     const issues = calculationFailed ? [] : estimate?.incompleteItems || [];
+    const discount = !calculationFailed && !issues.length && groups.find(group => group.label === QUOTE_DISCOUNT_LABEL);
+    discountNotice.hidden = !discount;
+    setText(discountNotice, discount ? `${QUOTE_DISCOUNT_LABEL} ${won(discount.total)}` : "");
     setText(context, confirmation?.viewingVersion?`확정 V${confirmation.viewingVersion.versionNo} 조회`:confirmation?.state==='confirmed'?`확정 V${confirmation.draftVersion}`:confirmation?.state==='revising'?`수정본 V${confirmation.draftVersion} 작성 중`:editingId ? "저장 견적 수정 중" : "신규 견적 작성 중");
     const project = document.getElementById("projectName").value.trim() || "새 프로젝트";
     const client = document.getElementById("clientName").value.trim();

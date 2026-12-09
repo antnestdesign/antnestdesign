@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { customerQuoteProjection } from "../../../../../public/os-app/src/customer-quote.js";
+import { customerQuoteProjection, isQuoteDiscountLine, separateQuoteDiscount } from "../../../../../public/os-app/src/customer-quote.js";
 import fixedTermLines from "./contract-fixed-terms.json";
 import { ApiError, UserContext, UserRole, supabaseFetch } from "../../_lib/server";
 import { contractAddress, contractCompany } from "./contractor";
@@ -441,8 +441,7 @@ export async function issueContractNoForEstimate(
   throw new ApiError(409, "계약번호를 자동 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 }
 
-function customerQuoteItems(estimateData: Record<string, unknown>) {
-  const quote = objectValue(estimateData.customerQuote);
+function customerQuoteItems(quote: Record<string, unknown>) {
   const groups = Array.isArray(quote.groups) ? quote.groups : [];
   return groups.flatMap((group) => {
     const groupObject = objectValue(group);
@@ -461,7 +460,7 @@ function customerQuoteItems(estimateData: Record<string, unknown>) {
 
 function limitedEstimateSnapshot(estimate: EstimateRow) {
   const data = objectValue(estimate.estimate_data);
-  const quote = objectValue(data.customerQuote);
+  const quote = separateQuoteDiscount(objectValue(data.customerQuote));
   const savedAt = stringValue(data.savedAt, estimate.created_at || "");
   return {
     estimate_id: estimate.id,
@@ -475,7 +474,7 @@ function limitedEstimateSnapshot(estimate: EstimateRow) {
     total_text: stringValue(data.totalText),
     status: estimate.status || stringValue(data.status, "견적"),
     customer_quote: quote,
-    quote_items: customerQuoteItems(data),
+    quote_items: customerQuoteItems(quote),
   };
 }
 
@@ -484,7 +483,7 @@ const { customerDetailIdentity, floorThousand } = createEstimateCalculation();
 export function buildSpecSnapshot(items: ReturnType<typeof customerQuoteItems>, rawDetails: unknown) {
   const details = (Array.isArray(rawDetails) ? rawDetails : []).map(objectValue)
     .filter(d => typeof d.item === "string" && typeof d.group === "string" && Number(d.revenue) > 0);
-  return items.map(item => {
+  return items.filter(item => !isQuoteDiscountLine({name:item.item_name,amount:item.sales_amount})).map(item => {
     const category = item.work_category;
     const name = item.item_name;
     const door = /^(도어[/·]창호|도어|창호)$/.test(category) && /일반도어|방문|문틀|목재문/.test(name) && !/철거|보양|필름 시공/.test(name);

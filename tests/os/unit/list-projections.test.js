@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { supabaseFetch } from "../../../app/api/os/_lib/server";
 import { estimateViews } from "../../../app/api/os/estimates/_lib/ownership";
-import { publicProjectWorkflows } from "../../../app/api/os/projects/_lib/project-workflow";
+import { projectHistoryTimestamp, publicProjectWorkflows } from "../../../app/api/os/projects/_lib/project-workflow";
 
 vi.mock("../../../app/api/os/_lib/server", async importOriginal => ({
   ...await importOriginal(),
@@ -39,4 +39,18 @@ test("contract projects retain author, dates and locked basis alongside legacy r
   ]);
   expect(managed.workflow).toMatchObject({creatorName:"Synthetic author",revision:"4",contractDate:"2026-11-01",basis:{id:"v1",total:110}});
   expect(legacy).toMatchObject({id:"p2",status:"계약",workflow:null});
+});
+
+test("history uses the verified issue time without shifting other stored timestamps", () => {
+  const log={action:"PROJECT_FLOW_CONTRACT_DOCUMENT_ISSUED",created_at:"2026-12-07T17:14:01Z",
+    after_data:{package_id:"package",request_id:"request",flow_version_id:"v4"}};
+  const issued={preliminary_project_id:"p1",preliminary_issued_at:"2026-12-07T08:14:01Z",
+    preliminary_request_id:"request",preliminary_version_id:"v4"};
+  const packages=new Map([["package",issued]]);
+  expect(projectHistoryTimestamp(log,packages,"p1")).toBe(issued.preliminary_issued_at);
+  expect(projectHistoryTimestamp(log,packages,"p2")).toBe(log.created_at);
+  expect(projectHistoryTimestamp({...log,action:"OTHER"},packages,"p1")).toBe(log.created_at);
+  for (const mismatch of [{package_id:"other"},{request_id:"other"},{flow_version_id:"v3"}]) {
+    expect(projectHistoryTimestamp({...log,after_data:{...log.after_data,...mismatch}},packages,"p1")).toBe(log.created_at);
+  }
 });

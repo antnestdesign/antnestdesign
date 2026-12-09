@@ -1,5 +1,6 @@
 import {ApiError} from '../../_lib/server';
 import {createEstimateCalculation} from '../../_lib/calculation/calculator/estimate-core.js';
+import {QUOTE_DISCOUNT_LABEL} from '../../../../../public/os-app/src/customer-quote.js';
 
 export function managementMoney(value,discount=false){
   const number=Number(value);
@@ -17,12 +18,18 @@ export function applyManagementFinancials(snapshot){
   const beforeDiscount=Number(snapshot.total)+previousDiscount;
   if(!Number.isFinite(beforeDiscount)||discount>beforeDiscount)throw new ApiError(400,'할인금액은 할인 전 견적금액을 초과할 수 없습니다.');
   // Adjust only the saved discount line; never reprice existing work or current master costs.
-  for(const group of groups){
+  for(let index=groups.length-1;index>=0;index--){
+    const group=groups[index];
     const removed=(group.items||[]).filter(i=>i.managementDiscount===true);
-    if(removed.length){group.items=group.items.filter(i=>i.managementDiscount!==true);group.total-=removed.reduce((sum,i)=>sum+Number(i.amount),0);group.totalText=core.customerWon(group.total);}
+    if(removed.length){
+      group.items=group.items.filter(i=>i.managementDiscount!==true);group.total-=removed.reduce((sum,i)=>sum+Number(i.amount),0);group.totalText=core.customerWon(group.total);
+      if(!group.items.length&&group.total===0)groups.splice(index,1);
+    }
   }
-  if(discount){let group=groups.find(g=>g.label==='기타');if(!group){group={label:'기타',items:[],total:0,totalText:'0원'};groups.push(group);}
-    group.items.push({name:'할인금액',amount:-discount,amountText:core.customerWon(-discount),managementDiscount:true});group.total-=discount;group.totalText=core.customerWon(group.total);}
+  if(discount){
+    const amount=-discount,totalText=core.customerWon(amount);
+    groups.push({label:QUOTE_DISCOUNT_LABEL,total:amount,totalText,items:[{name:QUOTE_DISCOUNT_LABEL,amount,amountText:totalText,managementDiscount:true}]});
+  }
   const total=discount===previousDiscount?Number(snapshot.total):core.floorThousand(beforeDiscount-discount),incomplete=snapshot.costIncomplete===true||snapshot.costTotal===null;
   if(incomplete)snapshot.costIncomplete=true;
   const cost=Number(snapshot.costTotal??snapshot.internalSummary?.directCost??0),profit=incomplete?null:total-cost-managementCost;

@@ -16,6 +16,17 @@ export function workflowStage(value:unknown) {
 }
 const versionColumns='id,estimate_id,project_id,version_no,supply_amount,vat_amount,total_amount,confirmed_at,confirmer_name';
 function version(v:Row|undefined){return v?{id:v.id,estimateId:v.estimate_id,versionNo:v.version_no,supply:v.supply_amount,vat:v.vat_amount,total:v.total_amount,at:v.confirmed_at,actor:v.confirmer_name}:null;}
+export function projectHistoryTimestamp(event:Row,packages:ReadonlyMap<unknown,Row>,projectId:string){
+  if(event.action!=='PROJECT_FLOW_CONTRACT_DOCUMENT_ISSUED')return event.created_at;
+  const after=event.after_data as Row|undefined, issued=packages.get(after?.package_id);
+  // Old audit rows are immutable; prefer the matching package's actual issue time.
+  return issued?.preliminary_project_id===projectId
+    && typeof issued.preliminary_issued_at==='string' && Number.isFinite(Date.parse(issued.preliminary_issued_at))
+    && typeof after?.request_id==='string' && issued.preliminary_request_id===after.request_id
+    && typeof after.flow_version_id==='string' && issued.preliminary_version_id===after.flow_version_id
+    ? issued.preliminary_issued_at : event.created_at;
+}
+const timestampValue=(value:unknown)=>typeof value==='string'?Date.parse(value)||0:0;
 export async function publicProjectWorkflows(rows:Row[]) {
   async function loadById(field:string,table:string,columns:string) {
     const ids=[...new Set(rows.map(row=>row[field]).filter(Boolean))],result=new Map();
@@ -113,6 +124,7 @@ export async function projectWorkflow(request:NextRequest,projectId:string){
     if(actor.role==='staff'&&p.os_managed_at==null)throw new ApiError(403,'도입되지 않은 프로젝트는 조회할 수 없습니다.');
     const estimateId=p.flow_estimate_id||new URL(request.url).searchParams.get('estimateId');
     let e:Row|undefined,versions:Row[]=[],canEdit=false,documents:Row[]=[];
+    const issuedPackages=new Map<unknown,Row>();
     if(estimateId){
       assertEstimateId(estimateId);
       const linked=await supabaseFetch<string|null>('/rest/v1/rpc/and_os_preliminary_project',{method:'POST',body:JSON.stringify({p_id:estimateId})});
@@ -120,8 +132,9 @@ export async function projectWorkflow(request:NextRequest,projectId:string){
       e=(await supabaseFetch<Row[]>(`/rest/v1/estimates?id=eq.${estimateId}&select=id,creator_name,confirmation_state,draft_version&limit=1`))[0];
       canEdit=actor.role!=='staff'&&await supabaseFetch<boolean>('/rest/v1/rpc/and_os_estimate_can_edit',{method:'POST',body:JSON.stringify({p_actor:actor.id,p_estimate:estimateId})});
       versions=await supabaseFetch<Row[]>(`/rest/v1/preliminary_estimate_versions?estimate_id=eq.${estimateId}&project_id=eq.${projectId}&select=${versionColumns}&order=version_no.desc`);
-      documents=await supabaseFetch<Row[]>(`/rest/v1/contract_package_snapshots?estimate_id=eq.${estimateId}&or=(status.eq.CONTRACTED,preliminary_project_id.eq.${projectId})&parent_package_id=is.null&select=id,contract_no,package_version,preliminary_version_id,status,contract_info`);
-      documents=documents.filter(d=>!d.preliminary_version_id||d.preliminary_version_id===p.flow_version_id).map(d=>({id:d.id,contract_no:d.contract_no,version:d.package_version,issued:Boolean(d.preliminary_version_id),total:(d.contract_info as Row)?.total_amount,supply:(d.contract_info as Row)?.supply_amount,status:d.status}));
+      const packages=await supabaseFetch<Row[]>(`/rest/v1/contract_package_snapshots?estimate_id=eq.${estimateId}&or=(status.eq.CONTRACTED,preliminary_project_id.eq.${projectId})&parent_package_id=is.null&select=id,contract_no,package_version,preliminary_version_id,preliminary_issued_at,preliminary_project_id,preliminary_request_id,status,contract_info`);
+      for(const d of packages)if(d.preliminary_project_id===projectId)issuedPackages.set(d.id,d);
+      documents=packages.filter(d=>!d.preliminary_version_id||d.preliminary_version_id===p.flow_version_id).map(d=>({id:d.id,contract_no:d.contract_no,version:d.package_version,issued:Boolean(d.preliminary_version_id),total:(d.contract_info as Row)?.total_amount,supply:(d.contract_info as Row)?.supply_amount,status:d.status}));
     }
     const history=await supabaseFetch<Row[]>(`/rest/v1/os_audit_logs?target_type=eq.project&target_id=eq.${projectId}&action=like.PROJECT_FLOW_*&select=id,created_at,actor_name,action,reason,before_data,after_data&order=created_at.desc&limit=100`);
     const stateKeys=['status','flow_version_id','flow_contract_date','flow_contract_amount','flow_amount_basis','flow_start_date','flow_planned_completion_date','flow_completion_date'];
@@ -140,6 +153,7 @@ export async function projectWorkflow(request:NextRequest,projectId:string){
       amountReason:actor.role==='staff'?null:p.flow_amount_reason,packageId:p.flow_package_id,startDate:p.flow_start_date,plannedCompletionDate:p.flow_planned_completion_date,completionDate:p.flow_completion_date,
       note:actor.role==='staff'?null:p.flow_completion_note,
       milestones:[['계약관리 전환',p.flow_transferred_at,p.flow_transferred_name,p.flow_transferred_at],['계약 체결',p.flow_contract_date,p.flow_contract_name,p.flow_contract_at],['착공',p.flow_start_date,p.flow_start_name,p.flow_start_at],['준공',p.flow_completion_date,p.flow_completion_name,p.flow_completion_at]].filter(m=>m[1]).map(([label,date,name,at])=>({label,date,actor:name,at})),
-      history:history.map(h=>({id:h.id,at:h.created_at,actor:h.actor_name,action:h.action,reason:actor.role==='staff'?null:h.reason,before:state(h.before_data),after:state(h.after_data)})),mode});
+      history:history.map(h=>({id:h.id,at:projectHistoryTimestamp(h,issuedPackages,projectId),actor:h.actor_name,action:h.action,reason:actor.role==='staff'?null:h.reason,before:state(h.before_data),after:state(h.after_data)}))
+        .sort((a,b)=>timestampValue(b.at)-timestampValue(a.at)),mode});
   }catch(error){return failure(error);}
 }

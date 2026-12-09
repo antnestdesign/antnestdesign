@@ -1,4 +1,5 @@
 import { won as formatWon, escapeHtml } from "./utils.js";
+import { QUOTE_DISCOUNT_LABEL, separateQuoteDiscount } from "./customer-quote.js";
 const won=value=>value==null?'—':formatWon(value);
 const percent=(value,scale=100)=>value==null?'—':`${(value*scale).toFixed(1)}%`;
 
@@ -118,6 +119,12 @@ function renderCustomerQuoteTable(quote, rows, groupTotals) {
   }
   for (const group of quote.groups) {
     const headerRow = document.createElement("tr");
+    if (group.label === QUOTE_DISCOUNT_LABEL) {
+      headerRow.className = "quote-discount-row";
+      headerRow.innerHTML = `<td colspan="2">${QUOTE_DISCOUNT_LABEL}</td><td>${escapeHtml(group.totalText)}</td>`;
+      rows.appendChild(headerRow);
+      continue;
+    }
     headerRow.className = "quote-group-row";
     headerRow.innerHTML = `
       <td>${group.label}</td>
@@ -342,6 +349,7 @@ function renderCostSnapshotInfo(estimate, { currentLatest, snapshotChanged, hasC
 function renderAdminProcessTotals(quote) {
   const box = document.getElementById("adminProcessTotals");
   if (!box) return;
+  quote = separateQuoteDiscount(quote);
   box.innerHTML = quote?.groups?.length
     ? quote.groups.map((group) => `
       <div>
@@ -465,7 +473,7 @@ function renderPurchaseOrder(items) {
 }
 
 function renderCustomerQuote(estimate) {
-  const quote = estimate?.customerQuote;
+  const quote = separateQuoteDiscount(estimate?.customerQuote);
   const rows = document.getElementById("quoteRows");
   const groupTotals = document.getElementById("quoteGroupTotals");
   if (!quote) {
