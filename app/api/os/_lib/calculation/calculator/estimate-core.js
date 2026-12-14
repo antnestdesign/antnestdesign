@@ -19,6 +19,7 @@ export { ESTIMATE_INPUT_SCHEMA, PRIVATE_ESTIMATE_INPUTS };
 import { COST_ITEM_DEFINITIONS } from "../../../../../../public/os-app/src/cost-item-definitions.js";
 import { ESTIMATE_RATE_BINDINGS } from "../../../../../../public/os-app/src/estimate-state.js";
 import { validatePolicy, policyRateValues, applyPolicySettings, policyRule, policyRuleChanged, PreliminaryPolicyError } from "../preliminary-policy.js";
+import { managedPrice } from "../managed-trade-prices.js";
 export { COST_ITEM_DEFINITIONS };
 
 export function createEstimateCalculation(options = {}) {
@@ -407,13 +408,15 @@ const groupTotalFromDetails = (details, group) =>
   details.filter((item) => item.group === group).reduce((sum, item) => sum + item.revenue, 0);
 
 const floorDemolitionLabel = (material) => ({
-  wood: "마루 철거",
+  wood: "마루 철거 (합판마루 기준)",
+  mdf: "MDF마루 철거",
   vinyl: "장판 철거",
   decoTile: "데코타일 철거",
 }[material] || "바닥 철거");
 
 const floorDemolitionUnitPrice = (material) => ({
   wood: rates.demolition.floorPerPyeong,
+  mdf: managedPrice(policy, "DEMO_FLOOR_MDF"),
   vinyl: policy?.prices.DEMO_VINYL??0,
   decoTile: rates.demolition.decoTilePerPyeong,
 }[material] || 0);

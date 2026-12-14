@@ -46,10 +46,12 @@ test('the database manifest and its price extensions match the server catalog ex
  const wallpaper=readFileSync('supabase/migrations/20261201065258_wallpaper_base_roll_cost.sql','utf8');
  const wallpaperKey=wallpaper.match(/p_config #- '\{prices,([^}]+)\}'/)[1];
  const managed=readFileSync('supabase/migrations/20261202000100_managed_trade_prices.sql','utf8');
+ const mdf=readFileSync('supabase/migrations/20261214065716_mdf_demolition_cost_policy.sql','utf8');
+ const mdfKey=mdf.match(/p_config #- '\{prices,([^}]+)\}'/)[1];
  const managedKeys=area=>Array.from(managed.match(new RegExp(`${area}_keys constant text\\[\\] := ARRAY\\[([^\\]]+)\\]`))[1].matchAll(/'([^']+)'/g),entry=>entry[1]);
  const keys=area=>Array.from(extension.match(new RegExp(`v_${area}_keys constant text\\[\\] := ARRAY\\[([^\\]]+)\\]`))[1].matchAll(/'([^']+)'/g),entry=>entry[1]);
  expect(managedKeys('nullable')).toEqual(MANAGED_TRADE_PRICES.filter(f=>f.nullable).map(f=>f.key));
- expect({prices:[...manifest.prices,...keys('price'),wallpaperKey,...managedKeys('price')].sort(),parameters:[...manifest.parameters,...keys('coverage')].sort(),rules:manifest.rules})
+ expect({prices:[...manifest.prices,...keys('price'),wallpaperKey,...managedKeys('price'),mdfKey].sort(),parameters:[...manifest.parameters,...keys('coverage')].sort(),rules:manifest.rules})
    .toEqual({prices:catalog.prices.map(f=>f.key).sort(),parameters:catalog.parameters.map(f=>f.key).sort(),rules:Object.fromEntries(catalog.rules.map(r=>[r.key,Object.keys(r.variables)]))});
 });
 

@@ -30,7 +30,7 @@ export const COST_ITEM_DEFINITIONS = [
   ["rateCeramicFactory", "COUNTER_CERAMIC_FACTORY", "상판", "세라믹", "세라믹 공장가공비", "식"],
   ["rateCeramicInstall", "COUNTER_CERAMIC_INSTALL", "상판", "세라믹", "세라믹 현장시공비", "식"],
   ["rateEpPanelPerM", "COUNTER_EP_PANEL_PER_M", "상판", "EP", "EP 상판/미드웨이 1,000mm", "m"],
-  ["rateDemolitionFloorPerPyeong", "DEMO_FLOOR_WOOD", "철거", "바닥", "마루철거 평당", "평"],
+  ["rateDemolitionFloorPerPyeong", "DEMO_FLOOR_WOOD", "철거", "바닥", "마루 철거 평당 (합판마루 기준)", "평"],
   ["rateDemolitionDecoTilePerPyeong", "DEMO_FLOOR_DECOTILE", "철거", "바닥", "데코타일 철거 평당", "평"],
   ["rateDemolitionFurniturePerJa", "DEMO_CABINET_PER_JA", "철거", "가구", "가구철거 자당", "자"],
   ["rateDemolitionBathroomWaterproof", "DEMO_BATHROOM_WATERPROOF", "철거", "욕실", "화장실 철거 및 방수", "칸"],

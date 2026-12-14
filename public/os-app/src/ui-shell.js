@@ -223,7 +223,7 @@ function repairStaticKoreanLabels() {
   if (selectionLead) selectionLead.textContent = "상담 선택 요약";
 
   const options = {
-    demolitionFloorMaterial: { wood: "마루", vinyl: "장판", decoTile: "데코타일" },
+    demolitionFloorMaterial: { wood: "마루 철거 (합판마루 기준)", mdf: "MDF마루 철거", vinyl: "장판", decoTile: "데코타일" },
     electricalAgeType: { under10: "준공 10년 이하", over10: "준공 10년 이상" },
     bathroomFanType: { normal: "일반 환풍기", hugent: "휴젠트" },
     bathroomFixtureGrade: { value: "AND 실속(대림급)", standard: "AND 표준(아메리칸 스탠다드급)", premium: "AND 고급(수전 그로헤급)" },
@@ -309,7 +309,7 @@ function repairStaticKoreanLabels() {
     rateCeramicFactory: "세라믹 공장가공비",
     rateCeramicInstall: "세라믹 현장시공비",
     rateEpPanelPerM: "EP 상판/미드웨이 1,000mm",
-    rateDemolitionFloorPerPyeong: "마루철거 평당",
+    rateDemolitionFloorPerPyeong: "마루 철거 평당 (합판마루 기준)",
     rateDemolitionDecoTilePerPyeong: "데코타일 철거 평당",
     rateDemolitionFurniturePerJa: "가구철거 자당",
     rateDemolitionBathroomWaterproof: "화장실 철거 및 방수",

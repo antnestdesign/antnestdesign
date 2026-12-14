@@ -411,6 +411,7 @@ export const ESTIMATE_INPUT_SCHEMA = {
     "value": "wood",
     "choices": [
       "wood",
+      "mdf",
       "vinyl",
       "decoTile"
     ]

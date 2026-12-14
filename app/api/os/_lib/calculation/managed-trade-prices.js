@@ -33,6 +33,7 @@ export const WALL_COVERING_PRODUCTS = [
 ];
 
 export const MANAGED_TRADE_PRICES = [
+  ["DEMO_FLOOR_MDF","철거","MDF마루 철거","평",60000],
   ["DEMO_EXPANSION_LIVING","철거","거실 확장","개소",4600000],
   ["DEMO_EXPANSION_LIVING_SALE","철거","거실 확장 고객가","개소",6000000,"sale"],
   ["DEMO_EXPANSION_ROOM","철거","방·주방 확장","개소",3000000],

@@ -1,4 +1,5 @@
 export const PRELIMINARY_POLICY_EXAMPLES=[
+  {label:'철거 · MDF마루 10평',trade:'철거',inputs:{sectionDemolitionEnabled:true,demolitionFloorEnabled:true,demolitionFloorMaterial:'mdf',areaPyeong:'10'}},
   {label:'철거 · 30평 일반 기본철거',trade:'철거',inputs:{sectionDemolitionEnabled:true,demolitionBasicEnabled:true,demolitionBasicArea:'30'}},
   {label:'철거 · 30평 특수 기본철거',trade:'철거',inputs:{sectionDemolitionEnabled:true,demolitionBasicEnabled:true,demolitionBasicType:'special',demolitionBasicArea:'30'}},
   {label:'철거 · 확장공사와 가벽철거',trade:'철거',inputs:{sectionDemolitionEnabled:true,expansionLiving:true,expansionRooms:'1',expansionPartitionMm:'1000'}},
